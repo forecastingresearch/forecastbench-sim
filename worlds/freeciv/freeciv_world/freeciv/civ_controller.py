@@ -660,9 +660,11 @@ class CivController(CivPropController):
         self.ws_client.send_message(f"/save ")
         end_time = datetime.now(timezone.utc)
 
-        minutes_diff = (end_time - begin_time).total_seconds() // 60.0 + 1
+        # Save names carry the minute only: cover every minute from begin to end, plus one for server delay
+        begin_minute = begin_time.replace(second=0, microsecond=0)
+        minutes_diff = int((end_time - begin_minute).total_seconds() // 60) + 2
         self.game_saving_time_range = [
-            begin_time + timedelta(it) for it in range(int(minutes_diff))]
+            begin_minute + timedelta(minutes=it) for it in range(minutes_diff)]
 
     def delete_save_game(self):
         """
