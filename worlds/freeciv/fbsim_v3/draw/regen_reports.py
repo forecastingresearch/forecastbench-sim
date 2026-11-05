@@ -107,6 +107,15 @@ for seed in SEEDS:
         print(f"seed{seed}: events ledger={len(led)} exact={len(ex)}  (tech {sum(1 for e in led if e['type']=='tech_discovered')}->{sum(1 for e in ex if e['type']=='tech_discovered')}, founded {sum(1 for e in led if e['type']=='city_founded')}->{sum(1 for e in ex if e['type']=='city_founded')}, gov {sum(1 for e in led if e['type']=='government_change')}->{sum(1 for e in ex if e['type']=='government_change')}, wonders {sum(1 for e in led if e['type']=='wonder_completed')}->{sum(1 for e in ex if e['type']=='wonder_completed')})")
         d['events'] = sorted(ex, key=lambda e: (e['turn'], e['type']))
         d.setdefault('metadata', {})['events_source'] = 'savegame_tables_v4'
+    # nothing after the fork turn (an anchor copied from a later-fork run holds later turns)
+    for k, ser in (d.get('time_series') or {}).items():
+        if isinstance(ser, dict): d['time_series'][k] = {t: v for t, v in ser.items() if not str(t).isdigit() or int(t) <= FORK}
+    for k in ('snapshots', 'territory_snapshots'):
+        if isinstance(d.get(k), dict): d[k] = {t: v for t, v in d[k].items() if not str(t).isdigit() or int(t) <= FORK}
+    d['events'] = [e for e in d.get('events', []) if e.get('turn', 0) <= FORK]
+    md = d.setdefault('metadata', {})
+    if isinstance(md.get('turns_analyzed'), list): md['turns_analyzed'] = [t for t in md['turns_analyzed'] if not isinstance(t, int) or t <= FORK]
+    if isinstance(md.get('turn'), int): md['turn'] = min(md['turn'], FORK)
     out = OUT / f'seed{seed}'; out.mkdir(parents=True, exist_ok=True)
     js = out / f'seed{seed}_data.json'; json.dump(d, open(js, 'w'))
     rs = BASE / 'ruleset.json'
