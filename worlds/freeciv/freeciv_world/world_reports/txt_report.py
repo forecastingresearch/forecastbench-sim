@@ -262,6 +262,13 @@ def generate_txt_report(
 
     scores_by_turn = _derive_scores_from_states(states, [cid for cid, _ in civs])
     gov_by_turn = _derive_government_from_states(states, [cid for cid, _ in civs])
+    # Savegame truth wins where the data has it: the recorded client states can carry placeholder player info
+    # (government Anarchy, score -1) that the game never had.
+    ts = data.get("time_series", {})
+    for key, conv, target in (("scores", int, scores_by_turn), ("government", str, gov_by_turn)):
+        for t, row in (ts.get(key) or {}).items():
+            if int(t) <= report_turn and row:
+                target[int(t)] = {int(c): conv(v) for c, v in row.items() if v is not None}
 
     config = ReportConfig(
         recording_dir=str(recording_dir),
