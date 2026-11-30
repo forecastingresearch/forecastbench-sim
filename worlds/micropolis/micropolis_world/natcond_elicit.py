@@ -9,6 +9,7 @@ prompting.py loads the LLM client on the first call.
 
 import hashlib
 import json
+import os
 import re
 import time
 from collections import defaultdict
@@ -77,8 +78,9 @@ class Results:
 
     def copy_t1(self, other: "Results", t1_jobs: list[dict], models: list[str], dry_run: bool = False) -> int:
         """Copy another study's turn-1 rows asked with the same messages, for keys
-        with none here yet; returns the rows copied (or that would be)."""
-        n = 0
+        with none here yet; returns the rows copied (or that would be). Each copy's
+        `copied_from` is the source file's path relative to this results file's folder."""
+        n, source = 0, os.path.relpath(other.path.resolve(), self.path.resolve().parent)
         for m in models:
             for j in t1_jobs:
                 key, sha = (m, "t1", j["item"]), messages_sha(conversation(j))
@@ -86,7 +88,7 @@ class Results:
                     continue
                 for r in other._rows(key, sha):
                     if not dry_run:
-                        self.add({**r, "copied_from": str(other.path)})
+                        self.add({**r, "copied_from": source})
                     n += 1
         return n
 

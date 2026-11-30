@@ -1,6 +1,7 @@
 """Unit tests for the natural-conditional elicitation (micropolis_world/natcond_elicit.py); no model calls."""
 
 import asyncio
+from pathlib import Path
 
 import pytest
 
@@ -99,3 +100,15 @@ def test_no_turn2_without_a_turn1_reply(tmp_path, monkeypatch):
     res = Results(tmp_path / "results.jsonl")
     asyncio.run(elicit(JOBS, ["m/a"], res, reask=0, log=lambda *_: None))
     assert all(j.key[1] == "t1" for j in sent)
+
+
+def test_copy_t1_records_relative_source(tmp_path, monkeypatch):
+    fake_backend(monkeypatch, lambda msgs, i: f"<probability>0.{i}</probability>")
+    src = Results(tmp_path / "natcond" / "run" / "results.jsonl")
+    src.path.parent.mkdir(parents=True)
+    asyncio.run(elicit({"t1": JOBS["t1"], "t2": []}, ["m/a"], src, log=lambda *_: None))
+    dst = Results(tmp_path / "intcond" / "run" / "results.jsonl")
+    dst.path.parent.mkdir(parents=True)
+    monkeypatch.chdir(tmp_path)
+    assert dst.copy_t1(Results(Path("natcond/run/results.jsonl")), JOBS["t1"], ["m/a"]) == 2
+    assert {r["copied_from"] for rs in dst.rows.values() for r in rs} == {"../../natcond/run/results.jsonl"}
