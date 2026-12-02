@@ -41,12 +41,19 @@ fail() {
   exit 1
 }
 
-echo "== fork ${NAME} (rng ${RSEED}): run_fork t${FORK_TURN}->t${END_TURN} (timeout ${RUN_TIMEOUT_S}s) =="
+# Intervention runs: FBSIM_DO (run.env) lists run_fork.py modifications applied to the fork-turn save with the rng.
+# A spec written SEED/SPEC applies only to anchor SEED; one without a prefix applies to every anchor.
+DO_MODS=(); DO_HERE=""
+for m in ${FBSIM_DO:-}; do
+  case "$m" in */*) [ "${m%%/*}" = "$ANCHOR" ] || continue; m="${m#*/}";; esac
+  DO_MODS+=(--modification "$m"); DO_HERE="${DO_HERE:+$DO_HERE }$m"
+done
+echo "== fork ${NAME} (rng ${RSEED}${DO_HERE:+, do ${DO_HERE}}): run_fork t${FORK_TURN}->t${END_TURN} (timeout ${RUN_TIMEOUT_S}s) =="
 timeout "${RUN_TIMEOUT_S}" python "${BUNDLE_DIR}/worlds/freeciv/scripts/run_fork.py" \
   --base-seed "${ANCHOR}" \
   --checkpoint-turn "${FORK_TURN}" \
   --end-turn "${END_TURN}" \
-  --modification "rng_seed:${RSEED}" \
+  --modification "rng_seed:${RSEED}" "${DO_MODS[@]}" \
   --fork-name "${NAME}" \
   --recording-dir "${FBSIM_LOG_ROOT}/recordings/seed${ANCHOR}"
 RC=$?
