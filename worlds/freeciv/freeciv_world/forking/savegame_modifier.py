@@ -5,6 +5,8 @@ Modifies FreeCiv savegame files to inject events/changes before reloading.
 This enables conditional forecasting: "P(B | A happened)" with ground-truth from simulation.
 """
 
+import csv
+import json
 import lzma
 import re
 import tempfile
@@ -155,9 +157,53 @@ class SavegameModifier:
             player_id: Player number
             government: Government name (e.g., "Republic", "Monarchy", "Democracy")
         """
+        rules = self._classic_rules()
+        if rules is not None:
+            if government not in rules['governments']:
+                raise ValueError(f"set_player_government: no government {government!r} in the classic ruleset")
+            need = rules['governments'][government]
+            if need is not None and need not in self.known_techs(player_id):
+                raise ValueError(f"set_player_government: player {player_id} lacks {need!r} for {government}")
         pattern = rf'(\[player{player_id}\].*?government_name=")[^"]*"'
         replacement = rf'\g<1>{government}"'
-        self.content = re.sub(pattern, replacement, self.content, flags=re.DOTALL)
+        self.content, n = re.subn(pattern, replacement, self.content, count=1, flags=re.DOTALL)
+        if n == 0:
+            raise ValueError(f"set_player_government: no government_name for player {player_id}")
+
+    def _classic_rules(self) -> Optional[dict]:
+        """Vendored classic tech/government requirements, or None for another ruleset."""
+        if not re.search(r'^rulesetdir="classic"', self.content, re.MULTILINE):
+            return None
+        return json.loads((Path(__file__).parent / 'classic_ruleset.json').read_text())
+
+    def tech_names(self) -> list:
+        """[savefile] technology_vector (index = tech id; empty if absent)."""
+        m = re.search(r'^technology_vector=(.*)$', self.content, re.MULTILINE)
+        return next(csv.reader([m.group(1)])) if m else []
+
+    def research_row(self, player_id: int) -> Optional[dict]:
+        """The player's [research] row as {column: value}, or None for the old save format."""
+        i = self.content.find('[research]')
+        if i == -1:
+            return None
+        end = self.content.find('\n[', i + 1)
+        section = self.content[i:len(self.content) if end == -1 else end]
+        cols = next(csv.reader([re.search(r'^r=\{(.*)$', section, re.MULTILINE).group(1)]))
+        m = re.search(rf'^{player_id},.*"[01]+"\s*$', section, re.MULTILINE)
+        return dict(zip(cols, next(csv.reader([m.group(0).strip()])))) if m else None
+
+    def known_techs(self, player_id: int) -> set:
+        """Names of the techs the player knows (new save format)."""
+        row = self.research_row(player_id)
+        if row is None:
+            raise ValueError(f"known_techs: no [research] row for player {player_id}")
+        names = self.tech_names()
+        return {names[i] for i, b in enumerate(row['done']) if b == '1' and names[i] != 'A_NONE'}
+
+    def _tech_name(self, tech_id: int) -> Optional[str]:
+        """Name of tech_id from [savefile] technology_vector (None if absent)."""
+        names = self.tech_names()
+        return names[tech_id] if tech_id < len(names) else None
 
     def grant_player_tech(self, player_id: int, tech_id: int) -> None:
         """
@@ -175,24 +221,44 @@ class SavegameModifier:
             tech_id: Technology ID to grant
         """
         # Newer save format: techs live in the [research] table, one row per
-        # research number (== player id without team research), with a known-
-        # techs count in column 3 and a "done" bitstring as the last field:
+        # research number (== player id without team research):
+        #   r={"number","goal_name","techs","futuretech","bulbs_before","saved_name","bulbs","now_name","free_bulbs","done"
         #   0,"The Republic",8,0,2,"",30,"The Republic",0,"1010...01"
         research_idx = self.content.find('[research]')
         if research_idx != -1:
-            row_pattern = re.compile(
-                rf'^({player_id},"[^"]*",)(\d+)(,.*,")([01]+)("\s*)$', re.MULTILINE)
-
-            def replace_row(match):
-                head, count, mid, bits, tail = match.groups()
-                if tech_id >= len(bits) or bits[tech_id] == '1':
-                    return match.group(0)
-                new_bits = bits[:tech_id] + '1' + bits[tech_id + 1:]
-                return f'{head}{int(count) + 1}{mid}{new_bits}{tail}'
-
             section_end = self.content.find('\n[', research_idx + 1)
             section_end = len(self.content) if section_end == -1 else section_end
             section = self.content[research_idx:section_end]
+            header = re.search(r'^r=\{(.*)$', section, re.MULTILINE)
+            if header is None:
+                raise ValueError("grant_player_tech: [research] table has no r={ header")
+            cols = next(csv.reader([header.group(1)]))
+            tech_name = self._tech_name(tech_id)
+            rules = self._classic_rules()
+            if rules is not None and tech_name in rules['techs']:
+                missing = [r for r in rules['techs'][tech_name] if r not in self.known_techs(player_id)]
+                if missing and tech_name not in self.known_techs(player_id):
+                    raise ValueError(f"grant_player_tech: player {player_id} lacks {missing} for {tech_name!r}")
+            row_pattern = re.compile(rf'^{player_id},.*"[01]+"\s*$', re.MULTILINE)
+
+            def replace_row(match):
+                raw = re.findall(r'"[^"]*"|[^,]+', match.group(0).strip())
+                quoted = {c for c, v in zip(cols, raw) if v.startswith('"')}
+                f = dict(zip(cols, next(csv.reader([match.group(0).strip()]))))
+                bits = f['done']
+                if tech_id >= len(bits) or bits[tech_id] == '1':
+                    return match.group(0)
+                f['done'] = bits[:tech_id] + '1' + bits[tech_id + 1:]
+                f['techs'] = str(int(f['techs']) + 1)
+                # Granting the tech being researched: the server would reset the target on load and the
+                # AI's next pick would forfeit the stored bulbs (techpenalty); mark them free, as a
+                # discovery does, so only the target changes.
+                if tech_name is not None and f.get('now_name') == tech_name:
+                    f['now_name'] = 'A_UNSET'
+                    if 'free_bulbs' in f:
+                        f['free_bulbs'] = f['bulbs']
+                return ','.join(f'"{f[c]}"' if c in quoted else f[c] for c in cols)
+
             new_section, n = row_pattern.subn(replace_row, section)
             if n == 0:
                 raise ValueError(
@@ -339,7 +405,7 @@ class SavegameModifier:
 
     def get_turn(self) -> int:
         """Get the current turn number."""
-        match = re.search(r'turn=(\d+)', self.content)
+        match = re.search(r'^turn=(\d+)', self.content, re.MULTILINE)
         if match:
             return int(match.group(1))
         return 0
