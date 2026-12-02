@@ -248,7 +248,58 @@ comparison drops them for that arm only:
   level before the edit.
 
 A forced government switch is not logged as a government change, so it doesn't count toward the government-change
-questions. Prompts for interventional questions must say so.
+questions. The intcond draw drops those questions for the civ an arm switches to Monarchy.
+
+#### Interventional-conditional questions
+
+With one run per arm type (`gold`, `tech`, `mon`), each editing one civ per anchor, run `intcond_v1.py` and then
+draw the cells from its stacked bank, from `draw/`:
+
+```bash
+uv run python intcond_v1.py p5_t60_ic gold=p5_t60_ic_gold tech=p5_t60_ic_tech mon=p5_t60_ic_mon
+uv run python draw_intcond_v1.py p5_t60_ic gold=p5_t60_ic_gold tech=p5_t60_ic_tech mon=p5_t60_ic_mon
+uv run python regen_reports.py --run p5_t60_ic        # the fork-turn reports turn 1 shows
+```
+
+The draw writes `sets/intcond_v1/intcond_400.json` (cells) and `intcond_turn1.json` (questions, with criteria) in the
+base run. It stratifies by anchor × arm, 9 questions about the edited civ and 4 about the others in each, plus 10
+extra "other" cells, families taking turns. A question appears in at most two cells. Admissible: the first horizon,
+0.05 < P(A) ≤ 0.95, 0.02 < P(A | do X) < 0.98, and not misresolving under the arm. Effect sizes are printed after the
+draw and never used for it.
+
+Before drawing, read `check_do.py`'s "still in <government> at turn F+1" lines: an edit that did not take (a forced
+government undone a turn later) makes that stratum meaningless. Leave such strata out with `--drop ARM:WORLD,...`
+(e.g. `--drop mon:seed9402,mon:seed9408`); their quota goes to the same arm's other anchors.
+
+Then elicit from `run/`. Turn 1 asks A alone with the single-question texts of `elicit_natcond_v1.py`; turn 2 adds
+the intervention and asks A again:
+
+```bash
+uv run python elicit_intcond_v1.py --run p5_t60_ic --dry-run     # call counts, PREFLIGHT_intcond.md
+uv run python elicit_intcond_v1.py --run p5_t60_ic               # rows in evals/main/intcond/results.jsonl
+```
+
+The panel is `run/models_v2.csv` in the base run. Rerunning resumes. `--only-items FILE` (a JSON list of turn-1 qids
+and turn-2 `qid|arm` items) sends only those, e.g. to finish calls a stopped process cut off without resending
+others.
+
+A provider may reject some prompts outright (OpenAI's reasoning models return `400 Invalid prompt: your prompt was
+flagged…` for harmless prompts; resending the same prompt to the same provider usually fails again). To ask the
+rejected cells through another host of the same model, copy the model's row from `run/models_v2.csv` into a new
+file with `endpoint` set to that host (e.g. `azure`) and `ignore` cleared, and rerun with `--models-file` that file:
+only the cells without a parsed answer are sent. Every row records the `provider` that served it.
+
+Score from `run/`:
+
+```bash
+uv run python score_intcond_v1.py --run p5_t60_ic     # scores/main/intcond/: score_cells.csv, score_models.csv, SCORES.md
+```
+
+Per (model, cell) answered at both turns: `excess_t2 = (p2 − P(A|do X))²` (headline), `stay = (p1 − P(A|do X))²`,
+`gain = stay − excess_t2`, `move = p2 − p1` against `target = P(A|do X) − P(A)`, and `excess_t1 = (p1 − P(A))²`, as for
+natural conditionals; baselines are the true P(A) ignoring X and A's base rate in the other anchors. Models answering
+fewer than `--min-coverage` (0.9) of the cells are marked partial; "common" means use the cells every included model
+answered. Each cell records the provider of each turn's answer.
 
 ## 4. Manual commands
 

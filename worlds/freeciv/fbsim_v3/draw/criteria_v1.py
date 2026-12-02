@@ -78,7 +78,7 @@ def crit(i):
     if f == 'S7_world_razings': return f"Resolves to the number of cities destroyed {win}. A city is destroyed when it ceases to exist; a captured city that survives does not count."
     raise KeyError(f)
 counts = {}
-for fn in ('bank_750', 'tails_300', 'mirrors_50', 'natcond_extra_turn1', 'continuous_300'):
+for fn in ('bank_750', 'tails_300', 'mirrors_50', 'natcond_extra_turn1', 'intcond_turn1', 'continuous_300'):
     if not os.path.exists(f'{D}/{fn}.json'): continue   # e.g. a binary-only draw
     items = json.load(open(f'{D}/{fn}.json'))
     for i in items:
