@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# rp.sh — minimal RunPod REST helper for the fleet scripts, acting on the run in FBSIM_RUN.
+# rp.sh — minimal RunPod REST v2 helper for the fleet scripts, acting on the run in FBSIM_RUN.
 #   rp.sh create NAME FLAVOR VCPU CLOUD [--dc DC] [--volume ID] [--deadman H] [--disk GB] [--start FILE]
 #     (the pod is named fbsim3-<run>-NAME unless NAME already carries that prefix)
 #   rp.sh list | get ID | addr ID | ssh ID [CMD...] | delete ID | ledger
@@ -9,7 +9,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$HERE/paths.sh"
 mkdir -p "$STATE"
 LEDGER="$STATE/pods.tsv"
-API="https://rest.runpod.io/v1"
+API="https://api.runpod.io/v2"
 KEY="${RUNPOD_API_KEY:-}"
 [ -n "$KEY" ] || [ ! -f "$CRED/.env" ] || KEY="$(sed -n 's/^RUNPOD_API_KEY=//p' "$CRED/.env" | tail -n1 | tr -d "\"'")"
 PUBKEY="$(cat "$SSHKEY.pub")"
@@ -41,13 +41,12 @@ cmd_create() {
              DEADMAN="$DEADMAN" DISK="$DISK" PUBKEY="$PUBKEY" SCRIPT="$SCRIPT" python3 - <<'PY'
 import json, os
 e = os.environ
-d = {"name": e["NAME"], "imageName": e["IMAGE"], "computeType": "CPU",
-     "cpuFlavorIds": [e["FLAVOR"]], "vcpuCount": int(e["VCPU"]), "cloudType": e["CLOUD"],
-     "containerDiskInGb": int(e["DISK"]), "ports": ["22/tcp"],
+d = {"name": e["NAME"], "image": e["IMAGE"], "cpu": {"id": e["FLAVOR"], "vcpuCount": int(e["VCPU"])},
+     "cloud": e["CLOUD"], "disk": int(e["DISK"]), "ports": ["22/tcp"],
      "env": {"PUBLIC_KEY": e["PUBKEY"], "DEADMAN_HOURS": e["DEADMAN"]},
-     "dockerStartCmd": ["bash", "-c", e["SCRIPT"]]}
+     "cmd": ["bash", "-c", e["SCRIPT"]]}
 if e["DC"]: d["dataCenterIds"] = [e["DC"]]
-if e["VOL"]: d["networkVolumeId"] = e["VOL"]; d["volumeMountPath"] = "/vol"
+if e["VOL"]: d["mounts"] = {"network": [{"volumeId": e["VOL"], "path": "/vol"}]}
 print(json.dumps(d))
 PY
 )"
@@ -55,8 +54,8 @@ PY
   if [ "${HTTP#2}" = "$HTTP" ]; then echo "CREATE FAILED http $HTTP: $(printf '%s' "$body" | tr -d '\n' | cut -c1-300)"; return 1; fi
   local id cost dc
   id="$(printf '%s' "$body" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("id",""))')"
-  cost="$(printf '%s' "$body" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("costPerHr",""))')"
-  dc="$(printf '%s' "$body" | python3 -c 'import json,sys; d=json.load(sys.stdin); m=d.get("machine") or {}; print(m.get("dataCenterId") or d.get("dataCenterId") or "")')"
+  cost="$(printf '%s' "$body" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("cost",""))')"
+  dc="$(printf '%s' "$body" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("dataCenterId") or "")')"
   [ -f "$LEDGER" ] || printf '# created_at\tid\tname\tflavor\tvcpu\tcloud\tdc\tcost\tstatus\n' > "$LEDGER"
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\tcreated\n' "$(date -u +%FT%TZ)" "$id" "$NAME" "$FLAVOR" "$VCPU" "$CLOUD" "$dc" "$cost" >> "$LEDGER"
   echo "CREATED $id $NAME ${FLAVOR}x${VCPU} $CLOUD dc=$dc \$$cost/h"
@@ -69,9 +68,12 @@ cmd_addr() { # -> "IP PORT" or empty; cached in $STATE/addr_cache.tsv (used when
   a="$(rp GET "/pods/$id" 2>/dev/null | python3 -c '
 import json,sys
 try:
-    d=json.load(sys.stdin); ip=d.get("publicIp") or ""; pm=d.get("portMappings") or {}
-    p=pm.get("22") or pm.get(22) or ""
-    if ip and p: print(ip,p)
+    d=json.load(sys.stdin); s=(d.get("ssh") or {}).get("direct") or {}
+    ip, p = s.get("host") or "", s.get("port") or ""
+    if not (ip and p):   # the live port list, when the ssh block is not filled in yet
+        for r in (d.get("runtime") or {}).get("ports") or []:
+            if r.get("private") == 22 and r.get("public") and r.get("ip"): ip, p = r["ip"], r["public"]
+    if d.get("status") == "RUNNING" and ip and p: print(ip,p)
 except Exception: pass
 ' 2>/dev/null)"
   if [ -n "$a" ]; then
@@ -91,13 +93,16 @@ cmd_ssh() {
        -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=6 -o BatchMode=yes -o LogLevel=ERROR "root@$ip" "$@"
 }
 
-cmd_list() { rp GET /pods | python3 "$HERE/../draw/rp_list.py"; }
+cmd_list() { rp GET "/pods?limit=1000" | python3 "$HERE/../draw/rp_list.py"; }
 
 cmd_delete() {
   local id="$1" body
   body="$(rp DELETE "/pods/$id")"; echo "DELETE $id -> http $(http)"
   sleep 4
-  rp GET "/pods/$id" >/dev/null; if [ "$(http)" = 200 ]; then echo "STILL PRESENT $id"; return 1; fi
+  local st; st="$(rp GET "/pods/$id" | python3 -c 'import json,sys
+try: print(json.load(sys.stdin).get("status",""))
+except Exception: pass' 2>/dev/null)"
+  if [ "$(http)" = 200 ] && [ "$st" != TERMINATED ]; then echo "STILL PRESENT $id ($st)"; return 1; fi
   echo "gone $id"
   [ -f "$LEDGER" ] && { awk -F'\t' -v OFS='\t' -v id="$id" '$2==id{$9="deleted"}1' "$LEDGER" > "$LEDGER.tmp" && mv "$LEDGER.tmp" "$LEDGER"; }
   return 0
@@ -112,12 +117,12 @@ case "${1:-}" in
   delete) cmd_delete "$2";;
   ledger) cat "$LEDGER";;
   rebuild-ledger) printf '# created_at\tid\tname\tflavor\tvcpu\tcloud\tdc\tcost\tstatus\n' > "$LEDGER"
-     rp GET /pods | python3 -c '
+     rp GET "/pods?limit=1000" | python3 -c '
 import json,sys
-d=json.load(sys.stdin); d=d if isinstance(d,list) else d.get("pods",d.get("data",[]))
+d=json.load(sys.stdin).get("pods",[])
 for p in sorted(d,key=lambda p:p.get("createdAt","")):
-    if p.get("desiredStatus")!="RUNNING" or not str(p.get("name","")).startswith(sys.argv[1]): continue
-    m=p.get("machine") or {}; dc=m.get("dataCenterId","") if isinstance(m,dict) else ""
-    print("\t".join([p.get("createdAt","")[:19].replace(" ","T")+"Z",p["id"],p.get("name",""),p.get("cpuFlavorId",""),str(p.get("vcpuCount","")),"?",dc,str(p.get("costPerHr","")),"created"]))' "$POD_PREFIX" >> "$LEDGER"; cat "$LEDGER";;
+    if p.get("status") in ("EXITED","ERROR","TERMINATED") or not str(p.get("name","")).startswith(sys.argv[1]): continue
+    c=p.get("cpu") or {}
+    print("\t".join([p.get("createdAt","")[:19].replace(" ","T")+"Z",p["id"],p.get("name",""),c.get("id",""),str(c.get("vcpuCount","")),p.get("cloud","?"),p.get("dataCenterId") or "",str(p.get("cost","")),"created"]))' "$POD_PREFIX" >> "$LEDGER"; cat "$LEDGER";;
   *) sed -n 2,5p "$0"; exit 2;;
 esac

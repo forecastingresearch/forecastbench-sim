@@ -204,6 +204,103 @@ that could not be parsed is left out of the scores (the paper scored a binary on
 share answered. Before scoring, check `evals/<label>/calls.jsonl` for calls that failed outright, such as a dropped
 stream with no text: rerunning step 8 with the same label resends only those.
 
+### Intervention runs
+
+An intervention run replays a base run's anchors with one edit made at the fork turn in every replay. Derive the
+edit from the fork-turn save, create the run from the base, then run steps 4–6 as usual:
+
+```bash
+SAVE=runs/p5_t60/fleet_state/anchors/seed9401/savegames/seed9401_T60_*.sav.xz
+uv run python derive_do.py $SAVE 4 monarchy              # gold | tech | monarchy; exit 3 = player not eligible
+./1_new_run.sh p5_t60_do_mon --base p5_t60 --seeds 9401-9401 --rng 5001-5100 --do "tech:4:53 government:4:Monarchy"
+```
+
+Without `--do` the run repeats the base replays exactly, which checks determinism. `--unkept` also takes seeds the base
+played but did not keep, as long as they have a fork-turn save.
+
+For many anchors, `assign_do.py` gives each anchor's gold, tech and Monarchy edits to three different eligible civs
+(seeded draw) and writes per-anchor specs (`SEED/SPEC`), one file per type, so that one run per type covers every
+anchor:
+
+```bash
+./1_new_run.sh p5_t60_ic --base p5_t120 --fork-turn 60 --seeds 9401-9410 --unkept --horizons 90   # the baseline
+uv run python assign_do.py p5_t60_ic 9401-9410 runs/p5_t60_ic/assign --seed 20261106   # assign.tsv, do_<type>.txt
+./1_new_run.sh p5_t60_ic_tech --base p5_t60_ic --seeds 9401-9410 --do "$(cat runs/p5_t60_ic/assign/do_tech.txt)"
+```
+
+The arms take the baseline run as their base (not the run it came from), which `check_do.py` and `intcond_v1.py`
+compare them with.
+
+After step 6, check from `draw/` that every replay starts from its edit, then compare the arms with the base:
+
+```bash
+uv run python check_do.py p5_t60 p5_t60_do_gold2 p5_t60_do_mon2     # exit 1 if any world's fork turn is off
+uv run python intcond_v1.py p5_t60 gold=p5_t60_do_gold+p5_t60_do_gold2 mon=p5_t60_do_mon
+```
+
+It stacks each arm (`+` joins runs of the same edit) onto the base and builds one bank on the stack. It prints
+|P(A | do X) − P(A)| per arm and horizon, for the edited civs and the others, next to a base-vs-base placebo of the
+same size. It writes `intcond_v1/deltas.jsonl` in the base run. Some questions misresolve under an arm, and the
+comparison drops them for that arm only:
+
+- discovery questions about a granted tech, because a grant is not a discovery event;
+- drawdowns from a fork-turn level the edit changed, such as the treasury after a gold grant. The report shows the
+  level before the edit.
+
+A forced government switch is not logged as a government change, so it doesn't count toward the government-change
+questions. The intcond draw drops those questions for the civ an arm switches to Monarchy.
+
+#### Interventional-conditional questions
+
+With one run per arm type (`gold`, `tech`, `mon`), each editing one civ per anchor, run `intcond_v1.py` and then
+draw the cells from its stacked bank, from `draw/`:
+
+```bash
+uv run python intcond_v1.py p5_t60_ic gold=p5_t60_ic_gold tech=p5_t60_ic_tech mon=p5_t60_ic_mon
+uv run python draw_intcond_v1.py p5_t60_ic gold=p5_t60_ic_gold tech=p5_t60_ic_tech mon=p5_t60_ic_mon
+uv run python regen_reports.py --run p5_t60_ic        # the fork-turn reports turn 1 shows
+```
+
+The draw writes `sets/intcond_v1/intcond_400.json` (cells) and `intcond_turn1.json` (questions, with criteria) in the
+base run. It stratifies by anchor × arm, 9 questions about the edited civ and 4 about the others in each, plus 10
+extra "other" cells, families taking turns. A question appears in at most two cells. Admissible: the first horizon,
+0.05 < P(A) ≤ 0.95, 0.02 < P(A | do X) < 0.98, and not misresolving under the arm. Effect sizes are printed after the
+draw and never used for it.
+
+Before drawing, read `check_do.py`'s "still in <government> at turn F+1" lines: an edit that did not take (a forced
+government undone a turn later) makes that stratum meaningless. Leave such strata out with `--drop ARM:WORLD,...`
+(e.g. `--drop mon:seed9402,mon:seed9408`); their quota goes to the same arm's other anchors.
+
+Then elicit from `run/`. Turn 1 asks A alone with the single-question texts of `elicit_natcond_v1.py`; turn 2 adds
+the intervention and asks A again:
+
+```bash
+uv run python elicit_intcond_v1.py --run p5_t60_ic --dry-run     # call counts, PREFLIGHT_intcond.md
+uv run python elicit_intcond_v1.py --run p5_t60_ic               # rows in evals/main/intcond/results.jsonl
+```
+
+The panel is `run/models_v2.csv` in the base run. Rerunning resumes. `--only-items FILE` (a JSON list of turn-1 qids
+and turn-2 `qid|arm` items) sends only those, e.g. to finish calls a stopped process cut off without resending
+others.
+
+A provider may reject some prompts outright (OpenAI's reasoning models return `400 Invalid prompt: your prompt was
+flagged…` for harmless prompts; resending the same prompt to the same provider usually fails again). To ask the
+rejected cells through another host of the same model, copy the model's row from `run/models_v2.csv` into a new
+file with `endpoint` set to that host (e.g. `azure`) and `ignore` cleared, and rerun with `--models-file` that file:
+only the cells without a parsed answer are sent. Every row records the `provider` that served it.
+
+Score from `run/`:
+
+```bash
+uv run python score_intcond_v1.py --run p5_t60_ic     # scores/main/intcond/: score_cells.csv, score_models.csv, SCORES.md
+```
+
+Per (model, cell) answered at both turns: `excess_t2 = (p2 − P(A|do X))²` (headline), `stay = (p1 − P(A|do X))²`,
+`gain = stay − excess_t2`, `move = p2 − p1` against `target = P(A|do X) − P(A)`, and `excess_t1 = (p1 − P(A))²`, as for
+natural conditionals; baselines are the true P(A) ignoring X and A's base rate in the other anchors. Models answering
+fewer than `--min-coverage` (0.9) of the cells are marked partial; "common" means use the cells every included model
+answered. Each cell records the provider of each turn's answer.
+
 ## 4. Manual commands
 
 For anything the steps don't cover, source the run's shell file from `fleet/`. It exports `FBSIM_RUN` and sets `R`

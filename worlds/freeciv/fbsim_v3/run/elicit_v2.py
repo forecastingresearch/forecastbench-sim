@@ -374,7 +374,7 @@ def call(model, messages):
                 if not STREAM:
                     resp = json.load(r)
                     if "error" in resp and not resp.get("choices"):
-                        raise RuntimeError(json.dumps(resp["error"])[:300])
+                        raise RuntimeError(json.dumps(resp["error"])[:2000])
                     ch = resp.get("choices", [{}])[0]
                     msg = ch.get("message") or {}
                     txt, rtxt, fin, u, prov = msg.get("content") or "", msg.get("reasoning"), ch.get("finish_reason"), resp.get("usage") or {}, resp.get("provider")
@@ -393,7 +393,7 @@ def call(model, messages):
                             continue
                         n_chunks += 1
                         if "error" in j and not j.get("choices"):
-                            raise RuntimeError(json.dumps(j["error"])[:300])
+                            raise RuntimeError(json.dumps(j["error"])[:2000])
                         prov = j.get("provider") or prov
                         for ch in j.get("choices", []):
                             d = ch.get("delta") or {}
@@ -424,8 +424,10 @@ def call(model, messages):
                 time.sleep(15 + 10 * attempt + 10 * random.random())
                 continue
         except Exception as e:
-            err = f"{type(e).__name__}: {str(e)[:250]}"
+            err = f"{type(e).__name__}: {str(e)[:2000]}"
             transient.append(type(e).__name__)
+            if isinstance(e, RuntimeError) and re.match(r'\{"code": 4(00|01|03|04)\b', str(e)):
+                break   # an error object in the response (e.g. a provider's prompt rejection) is final, like HTTP 400
         time.sleep(min(60, 3 * 2 ** attempt) + random.random())
     return dict(text="", cost=0, error=err, reasoning_param=body.get("reasoning"), http_retries=transient, stream=STREAM, secs=round(time.time() - t0, 1))
 
