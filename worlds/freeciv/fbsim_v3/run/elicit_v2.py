@@ -354,6 +354,14 @@ STREAM = True          # --no-stream turns it off
 ORDER = "fabio"
 REASK = 0
 IDLE_TIMEOUT = 180     # seconds without a byte from the server before the attempt is abandoned and retried
+FINAL_4XX = (400, 401, 403, 404)   # codes a resend of the same request cannot change
+
+
+class ResponseError(RuntimeError):
+    """An error object inside an HTTP 200 response (e.g. a provider's in-stream prompt rejection)."""
+    def __init__(self, error):
+        super().__init__(json.dumps(error)[:2000])
+        self.code = error.get("code") if isinstance(error, dict) else None
 
 
 def call(model, messages):
@@ -374,7 +382,7 @@ def call(model, messages):
                 if not STREAM:
                     resp = json.load(r)
                     if "error" in resp and not resp.get("choices"):
-                        raise RuntimeError(json.dumps(resp["error"])[:2000])
+                        raise ResponseError(resp["error"])
                     ch = resp.get("choices", [{}])[0]
                     msg = ch.get("message") or {}
                     txt, rtxt, fin, u, prov = msg.get("content") or "", msg.get("reasoning"), ch.get("finish_reason"), resp.get("usage") or {}, resp.get("provider")
@@ -393,7 +401,7 @@ def call(model, messages):
                             continue
                         n_chunks += 1
                         if "error" in j and not j.get("choices"):
-                            raise RuntimeError(json.dumps(j["error"])[:2000])
+                            raise ResponseError(j["error"])
                         prov = j.get("provider") or prov
                         for ch in j.get("choices", []):
                             d = ch.get("delta") or {}
@@ -418,16 +426,19 @@ def call(model, messages):
         except urllib.error.HTTPError as e:
             err = f"HTTP {e.code}: " + e.read().decode(errors="replace")[:300]
             transient.append(e.code)
-            if e.code in (400, 401, 404) and attempt >= 1:
+            if e.code in FINAL_4XX and attempt >= 1:
                 break
             if e.code in (402, 429):
                 time.sleep(15 + 10 * attempt + 10 * random.random())
                 continue
-        except Exception as e:
+        except ResponseError as e:
+            err = f"{type(e).__name__}: {e}"
+            transient.append(type(e).__name__)
+            if e.code in FINAL_4XX:
+                break   # e.g. a provider's prompt rejection: final, like an HTTP 400
+        except Exception as e:   # timeouts, dropped connections, truncated streams: retried
             err = f"{type(e).__name__}: {str(e)[:2000]}"
             transient.append(type(e).__name__)
-            if isinstance(e, RuntimeError) and re.match(r'\{"code": 4(00|01|03|04)\b', str(e)):
-                break   # an error object in the response (e.g. a provider's prompt rejection) is final, like HTTP 400
         time.sleep(min(60, 3 * 2 ** attempt) + random.random())
     return dict(text="", cost=0, error=err, reasoning_param=body.get("reasoning"), http_retries=transient, stream=STREAM, secs=round(time.time() - t0, 1))
 
