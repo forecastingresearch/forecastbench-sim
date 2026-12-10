@@ -1,15 +1,17 @@
 """Storage environments (local, dev, prod) from envs.toml, and the rules on where each may be used."""
 
+import json
 import os
 import tomllib
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from fbsim_core.local import CREDENTIALS_DIR, data_dir
 
 ENVS_FILE = Path(__file__).with_name("envs.toml")
-PRIVATE_ENVS_VAR = "FBS_ENVS_FILE"  # set in images; elsewhere the default below
+PRIVATE_ENVS_VAR = "FBS_ENVS_FILE"  # optional; default below
 PRIVATE_ENVS_FILE = CREDENTIALS_DIR / "fbsim-live" / "envs.toml"
+ENVS_JSON_VAR = "FBS_ENVS_JSON"  # {env: section}, set on Cloud Run jobs by deploy: images hold no bucket names or secrets
 BUCKETS = ("private", "public")
 ID_KEY_VERSION = "/versions/1"  # K is read from this version only: a new version must never change ids
 DEFAULT_LOCAL_ROOT = data_dir("fbsim-live")
@@ -74,10 +76,15 @@ def load_env_config(name: str, path: Path = ENVS_FILE, private: Path | None = No
     private = private_envs_file() if private is None else private
     with open(path, "rb") as f:
         all_envs = tomllib.load(f)
+    overrides = []
     if private.is_file():
         with open(private, "rb") as f:
-            for env_name, values in tomllib.load(f).items():
-                all_envs[env_name] = {**all_envs.get(env_name, {}), **values}
+            overrides.append(tomllib.load(f))
+    if os.environ.get(ENVS_JSON_VAR):
+        overrides.append(json.loads(os.environ[ENVS_JSON_VAR]))
+    for override in overrides:
+        for env_name, values in override.items():
+            all_envs[env_name] = {**all_envs.get(env_name, {}), **values}
     if name not in all_envs:
         raise EnvError(f"unknown environment {name!r} (known: {', '.join(all_envs)})")
     check_dev_prod_apart(all_envs)
@@ -97,6 +104,12 @@ def load_env_config(name: str, path: Path = ENVS_FILE, private: Path | None = No
     known = set(Env.__dataclass_fields__) - {"name", "extra"}
     return Env(name=name, **{k: v for k, v in raw.items() if k in known},
                extra={k: v for k, v in raw.items() if k not in known})
+
+
+def env_section(env: Env) -> dict:
+    """The envs.toml section that loads back as `env`."""
+    raw = {k: v for k, v in asdict(env).items() if k not in ("name", "extra") and v is not None}
+    return {**raw, **env.extra}
 
 
 def check_allowed(env: Env, cloud: bool) -> None:

@@ -5,7 +5,7 @@ import json
 import os
 from pathlib import Path
 
-from fbsim_live.context import check_prod_code, code_version, make_context
+from fbsim_live.context import make_context
 from fbsim_live.envs import Env, EnvError, in_cloud_run
 from fbsim_live.registry import Job
 
@@ -69,15 +69,3 @@ def submit(job: Job, env: Env, args: argparse.Namespace, job_argv: list[str], lo
             raise EnvError(f"{job.name}: {execution.failed_count} tasks failed")
     return request
 
-
-def deploy_commands(jobs: dict[str, Job], env: Env) -> list[list[str]]:
-    """gcloud commands creating or updating one Cloud Run job per registry job."""
-    commit, dirty = check_prod_code() if env.name == "prod" else code_version()
-    if dirty:
-        raise EnvError("deploy needs a clean commit: images are tagged with it")
-    return [["gcloud", "run", "jobs", "deploy", j.cloud_job_name(env.name),
-             f"--project={env.project}", f"--region={env.region}",
-             f"--image={env.image_repo}/fbs-{j.image}:{commit}", f"--service-account={env.service_account}",
-             f"--cpu={j.cpu}", f"--memory={j.memory}", f"--task-timeout={j.timeout}", "--max-retries=0",
-             f"--labels=fbs-env={env.name},fbs-job={j.name}"]
-            for j in jobs.values()]

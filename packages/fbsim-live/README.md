@@ -23,7 +23,9 @@ changed config, and a rerun with the same config resumes. `--config` does not wo
 - `--env local|dev|prod` picks the storage environment, described in `fbsim_live/envs.toml`. Jobs use the logical
   buckets `private` and `public`; `local` mirrors them as `<local-root>/fbs-private/...` and `.../fbs-public/...`
   (`--local-root`, default `data/fbsim-live`).
-- `--cloud` starts the Cloud Run job `fbs-<env>-<job>` with the same arguments. Cloud Run cannot use `local`.
+- `--cloud` starts the Cloud Run job `fbs-<env>-<job>` with the same arguments, on the image its last `deploy`
+  set (a run never names an image). It first prints that image. If it is not your checkout's commit, or the
+  checkout has uncommitted changes, prod refuses and dev warns and asks y/N. Cloud Run cannot use `local`.
 - Writing to prod from a laptop (a run here, or starting a Cloud Run job) shows what will be written and asks you
   to type `prod`. Without a terminal it is refused unless `--yes-prod` is given; the manifest records which one
   (`prod_confirmed`; a Cloud Run execution gets it in `FBS_PROD_CONFIRMED`). A prod run here also needs a clean
@@ -31,18 +33,52 @@ changed config, and a rerun with the same config resumes. `--config` does not wo
 - K comes from `FBSIM_LIVE_LOCAL_ID_KEY` (64 hex characters, in `credentials/.env`) for `local`, and from
   version 1 of the environment's Secret Manager secret otherwise (`id_key_secret` must end in `/versions/1`).
 - Every command refuses to run while dev and prod, both filled in, share a bucket or the id key secret.
-- `fbs --env <env> --dry-run deploy` prints the `gcloud run jobs deploy` commands for every registered job.
 
 The real dev and prod names (project, buckets, secret, service account, image repository) are not in the
 repository. Copy the `[dev]` and `[prod]` sections of `fbsim_live/envs.toml` to `credentials/fbsim-live/envs.toml`
 (or to the file named by `FBS_ENVS_FILE`) and fill them in; that file overrides the committed one key by key.
+
+## Cloud setup: images, deploy and cleanup
+
+These commands run here and need `gcloud`, logged in with rights on the project.
+
+```sh
+uv run fbs --env dev deploy                    # build what this commit lacks, then deploy every job
+uv run fbs --env dev deploy list-worlds        # only these jobs (and their images)
+uv run fbs --env dev --dry-run deploy          # print the builds and deploys, change nothing
+uv run fbs --env dev cleanup-images            # delete every image version not tagged prod-*
+uv run fbs --env dev clear-buckets             # delete every object in the dev buckets
+```
+
+- **Images.** Each job names an image (`base`, later one per simulator); `fbsim_live/admin.py` maps it to a
+  Dockerfile in `docker/` and the repository paths its build needs. Images are tagged with the commit:
+  `<image_repo>/fbs-<image>:<commit>`.
+- **`deploy`** needs a clean checkout; for prod also a commit on `origin/main` and, as for prod runs, a typed
+  `prod` (`--yes-prod` without a terminal; `--dry-run` asks nothing). For each image the selected jobs use, it
+  builds `fbs-<image>:<commit>` with Cloud Build unless it exists, from `git archive` of the commit, so nothing
+  uncommitted or untracked (data, credentials) reaches an image. Then it creates or updates the Cloud Run jobs
+  `fbs-<env>-<job>` on that image. Deploying again at the same commit only redeploys.
+- **No bucket names or secrets in images.** An image records only its own path (`FBS_IMAGE`, which names the
+  project's image repository) and commit. `deploy` gives each Cloud Run job its environment's resolved
+  `envs.toml` section in the `FBS_ENVS_JSON` variable, so changing the private `envs.toml` needs a redeploy, not
+  a rebuild.
+- **Prod tags.** `fbs --env prod deploy` tags each image it deploys `prod-<commit>` before deploying the jobs.
+  Images tagged `prod-*` are the ones prod can run or has run, and `cleanup-images` keeps them.
+- **`cleanup-images`** deletes every other `fbs-*` image version in the environment's image repository (dev and
+  prod share it), after you type `delete` (`--yes` in scripts). A dev job whose image was deleted fails until it
+  is deployed again; `deploy` then rebuilds the image.
+- **`clear-buckets`** deletes every object in the `private` and `public` buckets of `local` or `dev` after you
+  type the environment's name (`--yes` in scripts). It refuses every other environment. For each GCS bucket it
+  prints how long the bucket's soft-delete policy keeps deleted objects restorable, and warns if soft delete is
+  off.
 
 ## Adding a job
 
 Write a function `(ctx: JobContext, args)` in `fbsim_live/jobs/`, decorate it with `@job(name, help=..., args=...)`
 (plus `image`, `cpu`, `memory`, `timeout`, `tasks` for a fan-out, and `local_files`, the names of the arguments
 that take a local file path, which `--cloud` then refuses), and import its module in
-`fbsim_live/jobs/__init__.py`. It reads and writes only through `ctx.private` and `ctx.public`.
+`fbsim_live/jobs/__init__.py`. It reads and writes only through `ctx.private` and `ctx.public`. A new image
+needs a Dockerfile in `docker/` and an entry in `admin.IMAGES`.
 
 ## Jobs
 

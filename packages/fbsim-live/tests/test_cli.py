@@ -67,6 +67,7 @@ def test_cloud_request_is_the_local_command_line():
 
 def test_cli_dry_run_submit(monkeypatch, capsys):
     monkeypatch.setattr(cli, "load_env_config", lambda name: DEV)
+    monkeypatch.setattr(cli.admin, "deployed_image", lambda job, env: None)
     cli.main(["--env", "dev", "--cloud", "--dry-run", "list-worlds", "--round", D])
     out = json.loads(capsys.readouterr().out)
     assert out["overrides"]["containerOverrides"][0]["args"] == ["--env", "dev", "list-worlds", "--round", D]
@@ -235,6 +236,7 @@ def test_context_repr_hides_the_key():
 
 def test_job_args_are_split_by_argparse(monkeypatch, capsys):
     monkeypatch.setattr(cli, "load_env_config", lambda name: DEV)
+    monkeypatch.setattr(cli.admin, "deployed_image", lambda job, env: None)
     cli.main(["--env", "list-worlds", "--cloud", "--dry-run", "list-worlds", "--round", D])  # an option value = job
     out = json.loads(capsys.readouterr().out)
     assert out["overrides"]["containerOverrides"][0]["args"] == ["--env", "dev", "list-worlds", "--round", D]
@@ -285,6 +287,7 @@ def cloud_run(monkeypatch):
 
     FakeJobsClient.requests, FakeJobsClient.operation = [], FakeOperation()
     monkeypatch.setattr(run_v2, "JobsClient", FakeJobsClient)
+    monkeypatch.setattr(cli.admin, "check_deployed_code", lambda job, env, dry_run: "repo/fbs-base:abc123")
     return FakeJobsClient
 
 
