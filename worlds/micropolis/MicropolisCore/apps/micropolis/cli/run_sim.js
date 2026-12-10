@@ -46,6 +46,7 @@ import {
 	interventionsTag,
 	parseInterventions
 } from './lib/interventions.js';
+import { GAME_LEVELS, applyGameLevel } from './lib/gameLevel.js';
 
 // Events that fire every tick (or nearly so) and rarely carry information
 // useful for offline analysis. Skipped unless --verbose-log is passed.
@@ -147,6 +148,13 @@ const argv = yargs(hideBin(process.argv))
 		default: 42,
 		describe:
 			'Seed the RNG just before loadCity() (applied every run — a fixed default keeps output paths and results reproducible). Runs with the same city, seed and tick count are reproducible; verify with cli/check_determinism.js.'
+	})
+	.option('game-level', {
+		type: 'number',
+		choices: GAME_LEVELS,
+		describe:
+			'Difficulty level (0 easy, 1 medium, 2 hard), set right after loadCity() and overriding the city file\'s. ' +
+			'Default: the city file\'s level. Adds -level<N> to the output file names.'
 	})
 	.option('at', {
 		type: 'array',
@@ -390,10 +398,11 @@ function makeLoggingCallback(engine, micropolis, getTick, logStream, verbose, on
 }
 
 // Builds the stats and event log paths for this run:
-//   <outputBaseDir>/<city>/log-seed<seed>[-no]disasters.jsonl
-//   <outputBaseDir>/<city>/events-seed<seed>[-no]disasters.jsonl
-function outputPathsFor(outputBaseDir, city, seed, disastersEnabled, interventions) {
-	const suffix = (disastersEnabled ? '-disasters' : '-nodisasters') + interventionsTag(interventions);
+//   <outputBaseDir>/<city>/log-seed<seed>[-no]disasters[-level<N>].jsonl
+//   <outputBaseDir>/<city>/events-seed<seed>[-no]disasters[-level<N>].jsonl
+function outputPathsFor(outputBaseDir, city, seed, disastersEnabled, interventions, gameLevel) {
+	const level = gameLevel === undefined ? '' : `-level${gameLevel}`;
+	const suffix = (disastersEnabled ? '-disasters' : '-nodisasters') + level + interventionsTag(interventions);
 	const dir = path.join(outputBaseDir, city);
 	return {
 		dir,
@@ -415,7 +424,7 @@ async function main() {
 		process.exitCode = 1;
 		return;
 	}
-	const { dir, statsPath, logPath } = outputPathsFor(argv.outputBaseDir, argv.city, argv.seed, argv.disasters, interventions);
+	const { dir, statsPath, logPath } = outputPathsFor(argv.outputBaseDir, argv.city, argv.seed, argv.disasters, interventions, argv.gameLevel);
 	fs.mkdirSync(dir, { recursive: true });
 
 	const logStream = fs.createWriteStream(logPath, { flags: 'w' });
@@ -451,6 +460,7 @@ async function main() {
 		process.exitCode = 1;
 		return;
 	}
+	if (argv.gameLevel !== undefined) applyGameLevel(engine, micropolis, argv.gameLevel);
 
 	console.log(`Loaded ${argv.city} — running ${totalTicks} ticks, writing stats to ${statsPath} and events to ${logPath}`);
 	if (!argv.logEveryTick) {

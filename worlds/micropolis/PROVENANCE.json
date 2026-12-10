@@ -204,8 +204,8 @@
     "path": "MicropolisCore",
     "repository": "https://github.com/fdrocha/MicropolisCore",
     "branch": "fbs",
-    "commit": "4ba571dd9a571e674c919b17a5577ff61fbffe2c",
+    "commit": "5bccfe810f5c520336a5f3fd08b41354946f7653",
     "details": "MicropolisCore/VENDORED.md",
-    "validation": "reproduces byte-for-byte all cached trunk logs/events in data/micropolis/runs and sampled natural and interventional continuations (November 10, 2026)"
+    "validation": "reproduces byte-for-byte all cached trunk logs/events in data/micropolis/runs and sampled natural and interventional continuations (November 10, 2026, at 4ba571d); at 5bccfe8 (December 10, 2026; adds --game-level and --branch-seed-file, inactive by default) recomputed the kobe T960 and haight T1440 ground truth (1,000 continuations, all horizons) identical"
   }
 }

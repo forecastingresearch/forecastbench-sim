@@ -30,7 +30,7 @@ Tests block engine launches and provider transports. Corpus tests use invented t
 
 ## Engine
 
-The engine is vendored in `MicropolisCore/`: a trimmed copy of [fdrocha/MicropolisCore](https://github.com/fdrocha/MicropolisCore) (branch `fbs`) whose upstream commit, omissions and re-vendoring steps are in `MicropolisCore/VENDORED.md`. It includes the interventions behind `run_sim.js --at` and `run_continuations.js --intervene` (forced disasters, demolishing power plants or the airport; per continuation in `run_continuations.js`) and the prebuilt engine, so running the sims needs only Node >=20 and pnpm 10.28.0 (the declared packageManager), installed once:
+The engine is vendored in `MicropolisCore/`: a trimmed copy of [fdrocha/MicropolisCore](https://github.com/fdrocha/MicropolisCore) (branch `fbs`) whose upstream commit, omissions and re-vendoring steps are in `MicropolisCore/VENDORED.md`. It includes the interventions behind `run_sim.js --at` and `run_continuations.js --intervene` (forced disasters, demolishing power plants or the airport; per continuation in `run_continuations.js`), `--game-level` (overrides the city file's difficulty level), `run_continuations.js --branch-seed-file` (continuation seeds as a list) and the prebuilt engine, so running the sims needs only Node >=20 and pnpm 10.28.0 (the declared packageManager), installed once:
 
 ```sh
 cd worlds/micropolis/MicropolisCore

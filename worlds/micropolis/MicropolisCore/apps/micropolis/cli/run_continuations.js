@@ -40,6 +40,11 @@
  * backpressure instead of the output piling up in memory. Progress and timing
  * go to stderr.
  *
+ * --branch-seed-file PATH gives the continuation seeds as a list (one per line,
+ * 0..2^31-1, distinct) instead of the --branch-seeds range; continuations run in
+ * file order. Every begin/end line carries the continuation's 0-based "index".
+ * --game-level N overrides the city file's difficulty level right after loadCity().
+ *
  * Usage:
  *   pnpm tsx cli/run_continuations.js --city haight --branch-at 1440 --horizon 480 \
  *       --branch-seeds 1-100 > /dev/null
@@ -60,6 +65,7 @@ import {
 	interventionTick,
 	parseInterventions
 } from './lib/interventions.js';
+import { GAME_LEVELS, applyGameLevel, gameLevelOf } from './lib/gameLevel.js';
 
 const TICKS_PER_TURN = 16; // one cityTime increment (see simulate.cpp phaseCycle)
 // Retries of an intervention that missed: seed + k*RETRY_STRIDE, disjoint from
@@ -80,6 +86,18 @@ const BUILTIN_CITIES = [
 	'scenario_hamburg', 'scenario_rio_de_janeiro', 'scenario_san_francisco',
 	'scenario_tokyo', 'senri', 'southpac', 'splats', 'wetcity', 'yokohama'
 ];
+
+const MAX_SEED = 2 ** 31 - 1; // seedRandom() takes a C int
+
+function readSeedFile(file) {
+	const seeds = fs.readFileSync(file, 'utf8').split('\n').map((l) => l.trim()).filter(Boolean);
+	for (const s of seeds) {
+		if (!/^\d+$/.test(s) || Number(s) > MAX_SEED) throw new Error(`${file}: seeds must be integers 0..${MAX_SEED}, got "${s}"`);
+	}
+	if (!seeds.length) throw new Error(`${file}: no seeds`);
+	if (new Set(seeds).size !== seeds.length) throw new Error(`${file}: duplicate seeds`);
+	return seeds.map(Number);
+}
 
 function parseSeedRange(text) {
 	const m = /^(\d+)(?:-(\d+))?$/.exec(String(text).trim());
@@ -113,8 +131,16 @@ const argv = yargs(hideBin(process.argv))
 	})
 	.option('branch-seeds', {
 		type: 'string',
-		demandOption: true,
 		describe: 'Inclusive seed range "lo-hi" (or a single "n") for the continuations, run in order.'
+	})
+	.option('branch-seed-file', {
+		type: 'string',
+		describe: 'File of continuation seeds, one per line (0..2^31-1, distinct), run in file order. Instead of --branch-seeds.'
+	})
+	.option('game-level', {
+		type: 'number',
+		choices: GAME_LEVELS,
+		describe: "Difficulty level (0 easy, 1 medium, 2 hard), set right after loadCity(), overriding the city file's."
 	})
 	.option('trunk-output', {
 		type: 'boolean',
@@ -140,7 +166,14 @@ const argv = yargs(hideBin(process.argv))
 	.strict()
 	.parseSync();
 
-const seedRange = parseSeedRange(argv.branchSeeds);
+if ((argv.branchSeeds === undefined) === (argv.branchSeedFile === undefined)) {
+	throw new Error('give exactly one of --branch-seeds and --branch-seed-file');
+}
+const seedRange = argv.branchSeeds === undefined ? null : parseSeedRange(argv.branchSeeds);
+const seeds = seedRange
+	? Array.from({ length: seedRange.hi - seedRange.lo + 1 }, (_, i) => seedRange.lo + i)
+	: readSeedFile(argv.branchSeedFile);
+if (argv.intervene.length && !seedRange) throw new Error('--intervene needs --branch-seeds (retry seeds assume a small range)');
 if (argv.intervene.length && seedRange.hi >= RETRY_STRIDE) throw new Error(`--branch-seeds must stay below ${RETRY_STRIDE} with --intervene`);
 const interventions = parseInterventions(argv.intervene.map((action) => `${argv.branchAt - 1}:${action}`));
 
@@ -383,6 +416,7 @@ async function main() {
 		process.exitCode = 1;
 		return;
 	}
+	if (argv.gameLevel !== undefined) applyGameLevel(engine, micropolis, argv.gameLevel);
 
 	const mapView = () => {
 		const heap = heapU16FromEmscriptenModule(engine);
@@ -420,8 +454,8 @@ async function main() {
 		horizon: argv.horizon,
 		branchTick,
 		endTick,
-		seedLo: seedRange.lo,
-		seedHi: seedRange.hi,
+		...(seedRange ? { seedLo: seedRange.lo, seedHi: seedRange.hi } : { nSeeds: seeds.length }),
+		gameLevel: gameLevelOf(micropolis),
 		disasters: argv.disasters,
 		trunkOutput: argv.trunkOutput,
 		interventions,
@@ -478,9 +512,9 @@ async function main() {
 		}
 		return lines;
 	};
-	for (let seed = seedRange.lo; seed <= seedRange.hi; seed++) {
+	for (const [index, seed] of seeds.entries()) {
 		ctx.seed = seed;
-		const begin = { kind: 'begin', seed, run: 'continuation', fromTick: branchTick, toTick: endTick };
+		const begin = { kind: 'begin', seed, index, run: 'continuation', fromTick: branchTick, toTick: endTick };
 		let lines = [];
 		restore(seed);
 		if (interventions.length) {
@@ -511,7 +545,7 @@ async function main() {
 		emit(begin);
 		for (const line of lines) emit(line);
 		const rows = runTicks(branchTick, endTick);
-		emit({ kind: 'end', seed, run: 'continuation', rows, cityTime: micropolis.cityTime });
+		emit({ kind: 'end', seed, index, run: 'continuation', rows, cityTime: micropolis.cityTime });
 		nRuns++;
 		if (argv.progress) console.error(`seed ${seed}: ${rows} rows, cityTime ${micropolis.cityTime}`);
 	}
@@ -523,7 +557,7 @@ async function main() {
 	const contMs = tCont1 - tCont0;
 	console.error(
 		[
-			`city=${argv.city} trunkSeed=${argv.seed} S=${argv.branchAt} H=${argv.horizon} seeds=${seedRange.lo}-${seedRange.hi}`,
+			`city=${argv.city} trunkSeed=${argv.seed} S=${argv.branchAt} H=${argv.horizon} seeds=${seedRange ? `${seedRange.lo}-${seedRange.hi}` : `${seeds.length} from ${argv.branchSeedFile}`}`,
 			`startup ${(tTrunk0 - t0).toFixed(0)} ms, trunk (${branchTick} ticks) ${(tTrunk1 - tTrunk0).toFixed(0)} ms,`,
 			`${nRuns} continuations (${argv.horizon * TICKS_PER_TURN} ticks each) ${contMs.toFixed(0)} ms total,`,
 			...(interventions.length ? [`${nMissed} intervention attempts missed,`] : []),
