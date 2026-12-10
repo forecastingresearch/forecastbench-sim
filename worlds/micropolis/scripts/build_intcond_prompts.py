@@ -14,6 +14,7 @@ import collections
 import json
 from pathlib import Path
 
+from micropolis_world import legacy_ids
 from micropolis_world import module_globals as g
 from micropolis_world.intcond_prompts import build_jobs
 from micropolis_world.natcond_prompts import (
@@ -36,7 +37,7 @@ def main() -> None:
     out = args.out or draw.with_name(draw.stem + "_prompts.jsonl")
 
     with open(draw) as f:
-        cells = [json.loads(line) for line in f]
+        cells = [legacy_ids.record(json.loads(line)) for line in f]
     reports = {key: report_from_prompt(binary_prompt_path(cache, *key).read_text())
                for key in sorted({(c["scenario_id"], c["snapshot_turn"]) for c in cells})}
     jobs = build_jobs(cells, reports, PREAMBLE_PATH.read_text())

@@ -10,6 +10,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import legacy_ids
 from . import module_globals as g
 from .continuous_eval import ResponseId
 from .gather import EvalPaths, write_dataset
@@ -107,7 +108,8 @@ def load_dataset_binary(path: Path) -> tuple[list[dict], BinaryResponses, list[s
             f"{path} not found — run scripts/run_eval_binary.py first"
         )
     data = json.loads(path.read_text())
-    corpus = data["questions"]
+    corpus = [legacy_ids.record(c) for c in data["questions"]]
+    data["forecasts"] = [legacy_ids.record(f) for f in data["forecasts"]]
     actual = {c["question_id"]: c["answer"] for c in corpus}
     responses: BinaryResponses = {
         ResponseId(f["model_id"], f["question_id"]): BinaryResponse(

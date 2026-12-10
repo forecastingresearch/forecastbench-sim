@@ -146,13 +146,13 @@ class TestMessageQuestions:
             "A5",
             "A6",
             "A11",
-            "B1",
-            "B2",
-            "B3",
-            "B4",
-            "B5",
-            "B6",
-            "B7",
+            "A17",
+            "A18",
+            "A19",
+            "A20",
+            "A21",
+            "A22",
+            "A23",
         ]:
             assert answers[qid] is False
 
@@ -165,18 +165,18 @@ class TestMessageQuestions:
             (MSG_PLANE_CRASH, "A5"),
             (MSG_SHIPWRECK, "A6"),
             (MSG_BLACKOUTS, "A11"),
-            (MSG_MELTDOWN, "B1"),
-            (MSG_FIRE, "B4"),
-            (MSG_TRAIN_CRASH, "B5"),
+            (MSG_MELTDOWN, "A17"),
+            (MSG_FIRE, "A20"),
+            (MSG_TRAIN_CRASH, "A21"),
         ]:
             assert resolve(msgs=[(60, message)])[qid] is True, qid
 
     def test_two_or_more_questions(self):
         for message, qid in [
-            (MSG_EARTHQUAKE, "B2"),
-            (MSG_TORNADO, "B3"),
-            (MSG_FLOOD, "B6"),
-            (MSG_MONSTER, "B7"),
+            (MSG_EARTHQUAKE, "A18"),
+            (MSG_TORNADO, "A19"),
+            (MSG_FLOOD, "A22"),
+            (MSG_MONSTER, "A23"),
         ]:
             assert resolve(msgs=[(60, message)])[qid] is False, qid
             assert resolve(msgs=[(60, message), (70, message)])[qid] is True, qid
@@ -210,10 +210,10 @@ class TestStateQuestions:
     def test_a10_and_b9_class_ordinals(self):
         assert resolve(log_with(H, cls=1))["A10"] is True
         assert resolve(log_with(H, cls=3))["A10"] is False
-        assert resolve(log_with(H, cls=3))["B9"] is True
-        assert resolve(log_with(H, cls=1))["B9"] is False
+        assert resolve(log_with(H, cls=3))["A25"] is True
+        assert resolve(log_with(H, cls=1))["A25"] is False
         answers = resolve()
-        assert answers["A10"] is False and answers["B9"] is False
+        assert answers["A10"] is False and answers["A25"] is False
 
     def test_a12_pollution_exceeds_60(self):
         assert resolve(log_with(H, poll=60))["A12"] is False
@@ -248,13 +248,13 @@ class TestCheckpointQuestions:
     def test_b8_new_all_time_high(self):
         log = make_log(145)
         log[96] = make_row(96, pop=2000)
-        assert resolve(log, now=48, h=144)["B8"] is True
+        assert resolve(log, now=48, h=144)["A24"] is True
 
     def test_b8_blocked_by_pre_snapshot_high(self):
         log = make_log(145)
         log[48] = make_row(48, pop=3000)
         log[96] = make_row(96, pop=2000)
-        assert resolve(log, now=48, h=144)["B8"] is False
+        assert resolve(log, now=48, h=144)["A24"] is False
 
 
 class TestResolveAllValidation:
@@ -267,7 +267,7 @@ class TestResolveAllValidation:
             resolve(now=47, h=96)
 
     def test_window_without_a_checkpoint_raises(self):
-        # (48, 95] holds no multiple of 48, so B8 would have nothing to max over.
+        # (48, 95] holds no multiple of 48, so A24 would have nothing to max over.
         with pytest.raises(ValueError, match="no yearly checkpoint"):
             resolve(now=48, h=95)
         resolve(now=48, h=96)
@@ -284,8 +284,8 @@ class TestStructuralConstraints:
         check_structural_constraints("kowloon", answers)
         for city, qid in [
             ("kowloon", "A3"),
-            ("kowloon", "B6"),
-            ("kobe", "B1"),
+            ("kowloon", "A22"),
+            ("kobe", "A17"),
             ("bruce", "A5"),
         ]:
             violated = {**answers, qid: True}
@@ -296,14 +296,12 @@ class TestStructuralConstraints:
         answers = dict.fromkeys(QUESTION_IDS, False)
         # badnews has 8 nuclear plants and an airport; only floods are
         # impossible there.
-        check_structural_constraints("badnews", {**answers, "B1": True, "A5": True})
+        check_structural_constraints("badnews", {**answers, "A17": True, "A5": True})
 
 
 class TestQuestions:
     def test_all_25_in_doc_order(self):
-        assert QUESTION_IDS == [f"A{i}" for i in range(1, 17)] + [
-            f"B{i}" for i in range(1, 10)
-        ]
+        assert QUESTION_IDS == [f"A{i}" for i in range(1, 26)]
 
     def test_every_text_carries_the_horizon_placeholder(self):
         for q in QUESTIONS:

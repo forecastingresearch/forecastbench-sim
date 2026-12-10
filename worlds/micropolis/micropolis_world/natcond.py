@@ -9,21 +9,22 @@ structural: blocks, template balance and caps, never the effect size.
 import random
 from collections import Counter, defaultdict
 
+from . import legacy_ids
 from .binary_questions import QUESTIONS
 
 # Event families: same family -> "mechanical".
 FAMILY = {
-    "A1": "earthquake", "B2": "earthquake",
-    "A2": "tornado", "B3": "tornado",
-    "A3": "flood", "B6": "flood",
-    "A4": "monster", "B7": "monster",
-    "B1": "meltdown",
+    "A1": "earthquake", "A18": "earthquake",
+    "A2": "tornado", "A19": "tornado",
+    "A3": "flood", "A22": "flood",
+    "A4": "monster", "A23": "monster",
+    "A17": "meltdown",
     "A5": "air_crash",
     "A6": "shipwreck",
-    "B5": "train_crash",
-    "B4": "fire", "A14": "fire",
-    "A7": "population", "A8": "population", "A9": "population", "B8": "population",
-    "A10": "classification", "B9": "classification",
+    "A21": "train_crash",
+    "A20": "fire", "A14": "fire",
+    "A7": "population", "A8": "population", "A9": "population", "A24": "population",
+    "A10": "classification", "A25": "classification",
     "A11": "blackouts",
     "A12": "pollution",
     "A13": "rubble",
@@ -40,7 +41,7 @@ INDEPENDENT_DISASTERS = {
 CONSEQUENCES = {"fire", "rubble", "roads", "population", "classification", "evaluation", "blackouts"}
 # Questions whose inferential pairings barely move (median |delta| <= 0.013 over the
 # candidate pool): not asked in the inferential block.
-WEAK_INFERENTIAL_A = {"B4", "A9", "B9", "A14"}
+WEAK_INFERENTIAL_A = {"A20", "A9", "A25", "A14"}
 BLOCKS = ("irrelevant", "mechanical", "inferential")
 DEFAULT_QUOTA = {"irrelevant": 50, "mechanical": 200, "inferential": 150}
 # The reveal's horizon is the one just before the question's: closer reveals move P(A) more.
@@ -127,7 +128,9 @@ def draw(cells: list[dict], n: int, quota: dict[str, int], seed: int) -> tuple[l
     if sum(quota.values()) != n:
         raise ValueError(f"block quotas sum to {sum(quota.values())}, not {n}")
     rng = random.Random(seed)
-    cells = sorted(cells, key=lambda c: (c["scenario_id"], c["snapshot_turn"], c["horizon_a"], c["horizon_b"], c["qid_a"], c["qid_b"]))
+    old = legacy_ids.sort_key  # orders as before the rename, so seeds draw the same cells
+    cells = sorted(cells, key=lambda c: (c["scenario_id"], c["snapshot_turn"], c["horizon_a"], c["horizon_b"],
+                                         old(c["qid_a"]), old(c["qid_b"])))
     strata = sorted({(c["snapshot_turn"], c["horizon_a"]) for c in cells})
     pools = defaultdict(lambda: defaultdict(list))  # (stratum, block) -> qid_a -> cells
     for c in cells:
@@ -153,7 +156,7 @@ def draw(cells: list[dict], n: int, quota: dict[str, int], seed: int) -> tuple[l
 
     def take(stratum, block, want):
         by_q = pools[stratum, block]
-        templates = sorted(by_q)
+        templates = sorted(by_q, key=legacy_ids.sort_key)
         rng.shuffle(templates)
         got, i, stall = 0, 0, 0
         while got < want and templates and stall < len(templates):

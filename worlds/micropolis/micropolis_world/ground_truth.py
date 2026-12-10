@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import NamedTuple
 
+from . import legacy_ids
 from . import module_globals as g
 from .binary_questions import (
     QUESTION_IDS,
@@ -198,7 +199,7 @@ def consume_stream(
     """Tally one producer's stream (header, trunk, continuations).
 
     The trunk must be in the stream: the resolver needs the state at the
-    snapshot and the whole population history (B8), and the trunk's last tick
+    snapshot and the whole population history (A24), and the trunk's last tick
     already belongs to turn S+1 under turn_of, so its messages are part of
     every continuation's window.
     """
@@ -459,7 +460,7 @@ def write_lines(path: Path, lines: list[dict]) -> None:
 
 
 def load_lines(path: Path) -> list[dict]:
-    return _load_jsonl(path)
+    return [legacy_ids.record(line) for line in _load_jsonl(path)]
 
 
 class Truth(NamedTuple):
