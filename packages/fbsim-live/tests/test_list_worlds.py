@@ -1,0 +1,258 @@
+"""list-worlds end to end against a local folder."""
+
+import copy
+import json
+
+import pytest
+from fbsim_live import worlds
+from fbsim_live.context import JobContext
+from fbsim_live.envs import load_env_config
+from fbsim_live.jobs.list_worlds import (
+    ListWorldsError,
+    compute_ids,
+    list_worlds,
+    record_in_ledger,
+    upload_round_config,
+)
+from fbsim_live.roundcfg import RoundConfigError, parse_round_config
+from fbsim_live.storage import Conflict, LocalStorage
+
+K = bytes(range(32))
+D1, D2 = "2027-02-14", "2027-06-06"
+
+CONFIG = {
+    "schema_version": 1,
+    "round": D1,
+    "forecast_due_date": D1,
+    "seed": 5520918374465530921,
+    "defaults": {"micropolis": {
+        "snapshot_turn": 1200, "horizons": [144, 240, 336, 480], "n_continuations": 1000, "templates": "all",
+        "interventions": [], "report": {"variant": "default", "history_freq": 24, "census": True, "censor_funds": True},
+    }},
+    "worlds": [
+        {"simulator": "micropolis", "role": "primary", "city": "kobe", "disasters": True, "game_level": 1, "trunk_seed": 1918374651},
+        {"simulator": "micropolis", "role": "primary", "city": "kyoto", "disasters": True, "game_level": 0, "trunk_seed": 771023485},
+        {"simulator": "micropolis", "role": "spare", "city": "haight", "disasters": True, "game_level": 2, "trunk_seed": 1301947265, "snapshot_turn": 1440},
+    ],
+}
+
+
+def setup(tmp_path, cfg, d=D1):
+    """A context whose private bucket is tmp_path, holding cfg as round D's round.json."""
+    (tmp_path / "rounds" / d).mkdir(parents=True, exist_ok=True)
+    (tmp_path / "rounds" / d / "round.json").write_text(json.dumps(cfg))
+    return JobContext(job="list-worlds", env=load_env_config("local"), commit="abc123", dirty=False, _key=K,
+                      buckets={"private": LocalStorage(tmp_path), "public": LocalStorage(tmp_path / "unused")})
+
+
+def run(ctx, d=D1):
+    return list_worlds(ctx, d)
+
+
+def read(tmp_path, path):
+    return json.loads((tmp_path / path).read_text())
+
+
+def round2(**world0):
+    """Round D2 reusing kobe's trunk with world0's overrides."""
+    cfg = copy.deepcopy(CONFIG)
+    cfg["round"] = cfg["forecast_due_date"] = D2
+    cfg["worlds"] = [dict(cfg["worlds"][0], **world0)]
+    return cfg
+
+
+def test_happy_path(tmp_path):
+    s = setup(tmp_path, CONFIG)
+    m = run(s)
+    assert m["status"] == "done" and m["counts"] == {"micropolis/primary": 2, "micropolis/spare": 1}
+    ids = [json.loads(line) for line in (tmp_path / "rounds" / D1 / "world_ids.jsonl").read_text().splitlines()]
+    assert len(ids) == 3 and all(i.startswith("w_") for i in ids)
+    p = read(tmp_path, f"bank/{ids[2]}/world_params.json")
+    assert p["role"] == "spare" and p["order"] == 2 and p["snapshot_turn"] == 1440 and p["key"]["snapshot_turn"] == 1440
+    assert p["key"]["trunk_seed"] == 1301947265 and "trunk_seed" not in p["settings"]
+    ledger = read(tmp_path, f"trunks/{p['trunk_id']}.json")
+    assert ledger["key"]["kind"] == "trunk" and "snapshot_turn" not in ledger["key"]
+    assert ledger["uses"][0]["max_resolution_turn"] == 1440 + 480
+    assert read(tmp_path, f"rounds/{D1}/manifests/list-worlds.json")["config_sha256"]
+
+
+def test_rerun_after_done_writes_nothing(tmp_path):
+    s = setup(tmp_path, CONFIG)
+    first = run(s)
+    before = {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in tmp_path.rglob("*.json*")}
+    later = JobContext(job="list-worlds", env=s.env, commit="def456", dirty=False, _key=K, buckets=s.buckets,
+                       started="2099-01-01T00:00:00+00:00")
+    assert run(later) == first
+    assert before == {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in tmp_path.rglob("*.json*")}
+
+
+def _fail_on_second_write_once(monkeypatch, exc):
+    import fbsim_live.jobs.list_worlds as lw
+
+    real, calls = lw.write_once, []
+
+    def fail_on_second(*a, **k):
+        calls.append(1)
+        if len(calls) == 2:
+            raise exc
+        return real(*a, **k)
+
+    monkeypatch.setattr(lw, "write_once", fail_on_second)
+    return lambda: monkeypatch.setattr(lw, "write_once", real)
+
+
+def test_rerun_after_a_handled_failure(tmp_path, monkeypatch):
+    s = setup(tmp_path, CONFIG)
+    restore = _fail_on_second_write_once(monkeypatch, Conflict("simulated conflict"))
+    with pytest.raises(ListWorldsError):
+        run(s)
+    assert read(tmp_path, f"rounds/{D1}/manifests/list-worlds.json")["status"] == "failed"
+    restore()
+    assert run(s)["status"] == "done"
+
+
+def test_crash_mid_run_freezes_the_config(tmp_path, monkeypatch):
+    s = setup(tmp_path, CONFIG)
+    restore = _fail_on_second_write_once(monkeypatch, OSError("simulated crash"))
+    with pytest.raises(OSError):
+        run(s)
+    m = read(tmp_path, f"rounds/{D1}/manifests/list-worlds.json")
+    assert m["status"] == "running" and m["config_sha256"]
+    assert (tmp_path / "trunks").exists()  # some files were written
+    restore()
+    changed = copy.deepcopy(CONFIG)
+    changed["worlds"][0]["trunk_seed"] = 5_000_005
+    with pytest.raises(ListWorldsError, match="already started"):
+        upload_round_config(s.private, D1, json.dumps(changed).encode(), K)
+    setup(tmp_path, changed)  # replaced behind fbs's back
+    with pytest.raises(ListWorldsError, match="must not change"):
+        run(s)
+    setup(tmp_path, CONFIG)
+    assert run(s)["status"] == "done"  # the same config resumes
+
+
+def test_ledger_uses_freeze_the_config_without_a_manifest(tmp_path):
+    s = setup(tmp_path, CONFIG)
+    run(s)
+    (tmp_path / "rounds" / D1 / "manifests" / "list-worlds.json").unlink()
+    changed = json.dumps(dict(CONFIG, seed=1)).encode()
+    with pytest.raises(ListWorldsError, match="already record worlds of round"):
+        upload_round_config(s.private, D1, changed, K)
+
+
+def test_config_change_after_listing(tmp_path):
+    s = setup(tmp_path, CONFIG)
+    run(s)
+    cfg = copy.deepcopy(CONFIG)
+    cfg["worlds"][0]["trunk_seed"] = 5
+    setup(tmp_path, cfg)
+    with pytest.raises(ListWorldsError, match="must not change"):
+        run(s)
+
+
+def test_same_trunk_in_one_round(tmp_path):
+    cfg = copy.deepcopy(CONFIG)
+    cfg["worlds"][2] = dict(cfg["worlds"][0], role="spare", snapshot_turn=2400)
+    s = setup(tmp_path, cfg)
+    with pytest.raises(ListWorldsError, match=r"worlds \[0, 2\] share a trunk"):
+        run(s)
+    assert not (tmp_path / "bank").exists() and not (tmp_path / "trunks").exists()
+
+
+@pytest.mark.parametrize("snapshot", [1201, 1500, 1680])
+def test_trunk_reuse_too_early(tmp_path, snapshot):
+    s = setup(tmp_path, CONFIG)
+    run(s)
+    setup(tmp_path, round2(snapshot_turn=snapshot), D2)
+    with pytest.raises(ListWorldsError, match="is not after turn 1680"):
+        run(s, D2)
+    assert not (tmp_path / "rounds" / D2 / "world_ids.jsonl").exists()
+
+
+def test_trunk_reuse_allowed_after_last_resolution(tmp_path):
+    s = setup(tmp_path, CONFIG)
+    run(s)
+    setup(tmp_path, round2(snapshot_turn=1681), D2)
+    run(s, D2)
+    p = read(tmp_path, f"bank/{json.loads((tmp_path / 'rounds' / D2 / 'world_ids.jsonl').read_text())}/world_params.json")
+    uses = read(tmp_path, f"trunks/{p['trunk_id']}.json")["uses"]
+    assert [(u["round"], u["snapshot_turn"], u["max_resolution_turn"]) for u in uses] == [(D1, 1200, 1680), (D2, 1681, 2161)]
+    # and a third use must come after the second
+    cfg3 = round2(snapshot_turn=2000)
+    cfg3["round"] = cfg3["forecast_due_date"] = "2027-09-01"
+    setup(tmp_path, cfg3, "2027-09-01")
+    with pytest.raises(ListWorldsError, match="is not after turn 2161"):
+        run(s, "2027-09-01")
+
+
+def test_same_world_in_another_round(tmp_path):
+    s = setup(tmp_path, CONFIG)
+    run(s)
+    setup(tmp_path, round2(), D2)
+    with pytest.raises(ListWorldsError, match="already listed for round 2027-02-14"):
+        run(s, D2)
+
+
+def test_concurrent_ledger_update(tmp_path):
+    s = setup(tmp_path, CONFIG)
+    s = s.private
+    it = compute_ids(parse_round_config(CONFIG, D1), K)[0]
+    real_read = s.read
+
+    def racing_read(path):
+        got = real_read(path)
+        if path.startswith("trunks/") and got is None:
+            (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+            (tmp_path / path).write_text('{"uses": []}')  # another run created it meanwhile
+        return got
+
+    s.read = racing_read
+    with pytest.raises(Conflict):
+        record_in_ledger(s, it, D1, "now")
+
+
+@pytest.mark.parametrize("change, match", [
+    (lambda c: c["worlds"][0].update(city="atlantis"), "unknown Micropolis city"),
+    (lambda c: c["worlds"][0].update(trunk_seed=2**31), "trunk_seed"),
+    (lambda c: c["worlds"][0].update(colour="red"), "unknown fields"),
+    (lambda c: c["worlds"][0].pop("game_level"), "missing fields"),
+    (lambda c: c["worlds"][0].update(simulator="freeciv"), "not supported yet"),
+    (lambda c: c["worlds"][0].update(role="backup"), "role"),
+    (lambda c: c["worlds"][0].update(horizons=[]), "horizons"),
+    (lambda c: c["defaults"]["micropolis"].update(trunk_seed=1), "per world"),
+    (lambda c: c.update(round="2027-02-15"), "rounds/2027-02-14"),
+    (lambda c: [w.update(role="spare") for w in c["worlds"]], "no primary"),
+])
+def test_bad_configs(change, match):
+    cfg = copy.deepcopy(CONFIG)
+    change(cfg)
+    with pytest.raises(RoundConfigError, match=match):
+        parse_round_config(cfg, D1)
+
+
+def test_micropolis_cities_match_the_engine():
+    import re
+
+    from fbsim_core.local import REPO_ROOT
+
+    run_sim = REPO_ROOT / "worlds/micropolis/MicropolisCore/apps/micropolis/cli/run_sim.js"
+    if not run_sim.is_file():
+        pytest.skip(f"{run_sim} is absent")
+    block = re.search(r"const BUILTIN_CITIES = \[(.*?)\]", run_sim.read_text(), re.DOTALL)
+    assert block, f"no BUILTIN_CITIES list in {run_sim}"
+    assert set(re.findall(r"'([^']+)'", block.group(1))) == worlds.MICROPOLIS_CITIES
+
+
+def test_upload_round_config(tmp_path):
+    storage = LocalStorage(tmp_path)
+    data = json.dumps(CONFIG).encode()
+    assert upload_round_config(storage, D1, data, K).startswith("uploaded")
+    assert upload_round_config(storage, D1, data, K).endswith("is already this file")
+    changed = json.dumps(dict(CONFIG, seed=1)).encode()
+    assert upload_round_config(storage, D1, changed, K).startswith("replaced")  # allowed before list-worlds ran
+    with pytest.raises(RoundConfigError, match="round is"):
+        upload_round_config(storage, D2, data, K)
+    ctx = setup(tmp_path, json.loads(changed))
+    run(ctx)
+    with pytest.raises(ListWorldsError, match="already started"):
+        upload_round_config(storage, D1, data, K)

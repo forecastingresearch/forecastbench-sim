@@ -1,0 +1,35 @@
+[project]
+name = "fbsim-live"
+version = "0.1.0"
+description = "Pipeline jobs for the ForecastBench-Sim live benchmark."
+requires-python = ">=3.11"
+dependencies = [
+    "fbsim-core==0.1.0",
+    "google-cloud-storage",
+    "google-cloud-secret-manager",
+    "google-cloud-run",
+]
+
+[project.scripts]
+fbs = "fbsim_live.cli:main"
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["fbsim_live*"]
+
+[tool.setuptools.package-data]
+fbsim_live = ["envs.toml"]
+
+[tool.uv.sources]
+fbsim-core = { workspace = true }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["--import-mode=importlib"]

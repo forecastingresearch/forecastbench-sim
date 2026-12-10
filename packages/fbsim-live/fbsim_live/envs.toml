@@ -1,0 +1,29 @@
+# Storage environments for `fbs --env <name>`.
+# The real dev and prod values are not in the repository: copy the [dev] and [prod] sections to
+# credentials/fbsim-live/envs.toml (or to the file named by FBS_ENVS_FILE) and fill them in there.
+# That file overrides this one, key by key. An environment still holding a "TODO" value cannot be used.
+# dev and prod can share one GCP project if each has its own buckets, secret and service account.
+# id_key_secret names version 1, never "latest": K must never change, or every id changes with it.
+
+[local]
+kind = "local"                                    # root: --local-root, default data/fbsim-live
+buckets = { private = "fbs-private", public = "fbs-public" }
+id_key_var = "FBSIM_LIVE_LOCAL_ID_KEY"            # 64 hex characters, in credentials/.env
+
+[dev]
+kind = "gcp"
+project = "TODO"
+region = "us-central1"
+buckets = { private = "TODO", public = "TODO" }
+id_key_secret = "projects/TODO/secrets/TODO/versions/1"
+service_account = "TODO@TODO.iam.gserviceaccount.com"
+image_repo = "us-central1-docker.pkg.dev/TODO/TODO"
+
+[prod]
+kind = "gcp"
+project = "TODO"
+region = "us-central1"
+buckets = { private = "TODO", public = "TODO" }
+id_key_secret = "projects/TODO/secrets/TODO/versions/1"
+service_account = "TODO@TODO.iam.gserviceaccount.com"
+image_repo = "us-central1-docker.pkg.dev/TODO/TODO"

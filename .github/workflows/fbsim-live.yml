@@ -1,0 +1,20 @@
+name: fbsim-live tests
+on:
+  pull_request:
+    paths: ["packages/fbsim-live/**", "packages/fbsim-core/**", "uv.lock", ".github/workflows/fbsim-live.yml"]
+  push:
+    branches: [main]
+    paths: ["packages/fbsim-live/**", "packages/fbsim-core/**", "uv.lock", ".github/workflows/fbsim-live.yml"]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      # Local storage and a test key only: no cloud access.
+      - run: uv run --locked --python ${{ matrix.python }} --package fbsim-live --extra dev pytest -q packages/fbsim-live
