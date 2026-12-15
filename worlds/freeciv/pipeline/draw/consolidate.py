@@ -2,7 +2,7 @@
 """consolidate.py <corpus_root> <out_dir> [--workers N] [--anchors 7001 ...] [--n-main N] [--run NAME]
 (--run or FBSIM_RUN: folders default to the run's raw/ and consol/, --n-main to its FBSIM_N_PLAYERS)
 
-fbsim v3 corpus (2026-09-02 rerun) -> per-world pickles in the mine_v3.py schema, with every
+FreeCiv replay corpus -> per-world pickles in the pool schema, with every
 channel taken from the server savegames (observer-independent):
 
   metrics[m][replay, turn, civ]   15 legacy series (data.json, savegame-overridden) + is_alive

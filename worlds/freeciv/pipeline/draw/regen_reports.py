@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""regen_reports.py STATE_DIR OUT_DIR SEED [SEED ...] — regenerate the fork-turn (F) world reports from the v3 anchors
+"""regen_reports.py STATE_DIR OUT_DIR SEED [SEED ...] — regenerate the fork-turn (F) world reports from the anchors
 (savegame truth). Reads STATE_DIR/anchors_raw/seed<N>/seed<N>_data.json.gz, stamps metadata.map_size from the T<F>
 savegame settings, renders with the patched freeciv_world renderer (no territory maps), writes
 OUT_DIR/seed<N>/turn_<FFF>_report.txt (+ the data json used). F is the run's fork turn (60 in the paper).

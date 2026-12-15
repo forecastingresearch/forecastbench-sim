@@ -1,4 +1,4 @@
-# FreeCiv v3 runbook: one eval run, end to end
+# FreeCiv runbook: one eval run, end to end
 
 A run is done with nine numbered scripts in `worlds/freeciv/pipeline/fleet/`, one per step. Code paths are relative
 to `worlds/freeciv/pipeline/` unless they start with `data/` or `credentials/`, the repository-root symlinks to the
@@ -15,7 +15,7 @@ data/freeciv/pipeline/
   volume.txt                     default network volume for new runs (ID, data center)
   runs/<run>/                    also reachable as fleet/runs/<run>/
     run.env                      the configuration and creation commit (1_new_run.sh writes it; shipped to every pod)
-    shell.sh                     source it for manual commands: exports FBSIM_RUN, sets R, S, K, V3, REPO
+    shell.sh                     source it for manual commands: exports FBSIM_RUN and FBSIM_FREECIV_RUNS, sets R, S, K, P (the pipeline code), REPO
     RUN.md                       optional hand-written notes (keep rule, costs, problems)
     fleet_state/                 pods.tsv ledger, archive_pods.txt, queue/, anchors_raw/, anchors/, ANCHORS.txt,
                                  anchor_qc.txt, bundle/, bringup and launch logs
@@ -304,8 +304,8 @@ answered. Each cell records the provider of each turn's answer.
 ## 4. Manual commands
 
 For anything the steps don't cover, source the run's shell file from `fleet/` (`$FBSIM_FREECIV_RUNS/<run>/shell.sh`
-when that variable names another runs folder). It exports `FBSIM_RUN` and sets `R`
-(the run folder), `S` (`$R/fleet_state`), `K` (ssh keys) and `V3`:
+when that variable names another runs folder). It exports `FBSIM_RUN` and `FBSIM_FREECIV_RUNS` and sets `R`
+(the run folder), `S` (`$R/fleet_state`), `K` (ssh keys), `P` (the pipeline code) and `REPO`:
 
 ```bash
 source runs/p2_t60/shell.sh

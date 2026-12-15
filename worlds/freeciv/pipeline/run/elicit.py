@@ -305,7 +305,7 @@ def call(model, messages):
         body["stream"] = True
     req = urllib.request.Request("https://openrouter.ai/api/v1/chat/completions", data=json.dumps(body).encode(),
                                  headers={"Authorization": f"Bearer {KEY}", "Content-Type": "application/json", "Accept": "text/event-stream" if STREAM else "application/json",
-                                          "HTTP-Referer": "https://forecastingresearch.org", "X-Title": "fbsim-v3-run2"})
+                                          "HTTP-Referer": "https://forecastingresearch.org", "X-Title": "fbsim-freeciv"})
     err, transient, t0 = None, [], time.time()
     for attempt in range(6):
         try:

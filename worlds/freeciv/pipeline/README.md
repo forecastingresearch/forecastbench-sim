@@ -23,7 +23,7 @@ fleet/1_new_run.sh p5_t120 --fork-turn 120 --seeds 9301-9320      # horizons 150
 ```
 
 `1_new_run.sh` also writes `<run>/shell.sh`; `source` it to export `FBSIM_RUN=<run>` (and set the runbook's shorthands
-`R`, `S`, `K`, `V3`). `FBSIM_RUN` (or `--run <run>` on the Python scripts) then selects the run everywhere: the fleet scripts keep the
+`R`, `S`, `K`, `P`). `FBSIM_RUN` (or `--run <run>` on the Python scripts) then selects the run everywhere: the fleet scripts keep the
 run's ledger, queues and anchors in `<run>/fleet_state/`, name pods `fciv-<run>-...`, ship `run.env` to the pods and
 archive to `/vol/freeciv/<run>/`; the draw, elicitation and scoring scripts read the fork turn, horizons, player count
 and barbarians from `run.env` and default their folders to the run's:

@@ -66,7 +66,7 @@ N_SAVES=$(ls "${REC_DIR}/savegames" | grep -c "_T" || true)
 MIN_SAVES=$(( (END_TURN - FORK_TURN) * 9 / 10 ))
 TRUNCATED=""
 if [ "${N_SAVES}" -lt "${MIN_SAVES}" ]; then
-  # fbsim v3 (2026-09-02): run_fork exited 0 but the recording stopped early. The known cause is
+  # 2026-09-02: run_fork exited 0 but the recording stopped early. The known cause is
   # the observer's player (player 0) being eliminated, which terminates the env while the server
   # idles. Such futures are real outcomes: publish everything recorded, with a TRUNCATED marker,
   # instead of dropping (and thereby biasing against) them. Downstream must honour the marker.
@@ -93,7 +93,7 @@ GATE_RC=$?
 cat "${SER_DIR}/obsgate.txt"
 if [ "${GATE_RC}" -ne 0 ]; then
   if [ -n "${TRUNCATED}" ]; then
-    # fbsim v3: on an observer-death truncation the death turn's row is empty in the serializer
+    # On an observer-death truncation the death turn's row is empty in the serializer
     # output; the per-turn savegames are complete and are the truth downstream. Publish with the
     # gate report attached rather than dropping the future.
     echo "fork ${NAME}: observability gate flagged a TRUNCATED fork; publishing anyway (report kept)"

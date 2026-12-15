@@ -3,8 +3,8 @@
 #   [--replays N | --rng 5001-6000] [--natcond 0|1] [--flavor cpu3c] [--vcpu 32] [--cloud SECURE] [--arch-flavor cpu3c] [--arch-vcpu 8]
 #   [--volume ID] [--volume-dc DC] [--force] [--base RUN [--do "SPEC ..."] [--unkept]]
 # Step 1: create RUNS/RUN/ (RUNS: FBSIM_FREECIV_RUNS, else data/freeciv/pipeline/runs)
-# with its run.env, an empty fleet_state/ and shell.sh, which a shell
-# sources to export FBSIM_RUN and set the runbook's shorthands (R, S, K, V3, REPO). --flavor/--vcpu/--cloud are the
+# with its run.env, an empty fleet_state/ and shell.sh, which a shell sources to export FBSIM_RUN and
+# FBSIM_FREECIV_RUNS and set the runbook's shorthands (R, S, K, P, REPO). --flavor/--vcpu/--cloud are the
 # anchor and worker pods, --arch-* the archive pod, --volume/--volume-dc its network volume (default: volume.txt).
 # Replays per anchor = the rng range's size: --replays N is --rng 5001-<5000+N> (default 1,000).
 # Horizons default to the paper's offsets from the fork turn (+30 ... +150); natcond defaults to 1 with two or more
@@ -77,7 +77,7 @@ for f in "$RUNS"/*/run.env; do
 done
 mkdir -p "$D/fleet_state"
 cat > "$D/run.env" <<EOF
-# FreeCiv v3 run $RUN, created $(date -u +%FT%TZ) at commit $COMMIT. Read by
+# FreeCiv run $RUN, created $(date -u +%FT%TZ) at commit $COMMIT. Read by
 # fleet/paths.sh, the pods (bringup.sh ships it) and runcfg.py. Change it only before the first anchor is played.
 FBSIM_RUN=$RUN
 FBSIM_N_PLAYERS=$NP
@@ -111,7 +111,7 @@ cat > "$D/shell.sh" <<EOF
 # source this file to work on run $RUN: FBSIM_RUN for the fleet and Python scripts, and the runbook's shorthands.
 export FBSIM_RUN=$RUN
 REPO="$REPO"
-V3="\$REPO/worlds/freeciv/pipeline"
+P="\$REPO/worlds/freeciv/pipeline"
 R="$D"
 S="\$R/fleet_state"
 K="\$REPO/credentials/freeciv"
