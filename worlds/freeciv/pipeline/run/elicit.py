@@ -2,22 +2,20 @@
 """elicit.py — batched elicitation over the draw v1 sets via OpenRouter (run 2, 2026-09-19).
 
 Run 2 (Jaeho, 2026-09-19): bank, tails, mirrors and continuous are batched here; the natural-conditional arm stays
-unbatched as in run 1 (elicit_natcond.py for the re-pinned models, rebuild_natcond_rows.py for the rest).  The
-grouped turn-2 code below is kept for a fully batched variant (--sets ...,natcond) but is not the run-2 design.
+unbatched as in run 1 (elicit_natcond.py).
 
-  uv run python elicit.py --out DIR [--models NAME_OR_ID,...] [--models-file models.csv]
-                             [--sets bank,tails,mirrors,continuous,natcond] [--per-prompt 50] [--t2 grouped|percell]
-                             [--workers W] [--limit-batches N] [--smoke] [--dry-run]
+  uv run python elicit.py (--run NAME | --paper) --out DIR [--models NAME_OR_ID,...] [--models-file models.csv]
+                          [--sets bank,tails,mirrors,continuous] [--per-prompt 50] [--workers W] [--dry-run]
 
 What changed from the run-1 elicitation (one question per prompt): questions that share a world and an answer kind share
 one prompt, up to --per-prompt of them, following Fabio's Micropolis batching:
-  * grouping key = (world, kind): every binary question of a world (bank, tails, mirrors and the natural-
-    conditional extra questions) forms one group; the continuous questions of a world form another;
+  * grouping key = (world, kind): every binary question of a world (bank, tails, mirrors) forms one group; the
+    continuous questions of a world form another;
   * a group larger than the cap is split into ceil(n / cap) consecutive chunks whose sizes differ by at most one
     (36 to 49 questions here), each its own prompt, cache key and retry unit;
   * inside a group the questions follow Micropolis's corpus order: binary horizon-major (every question of one
     horizon, families in name order, before the next horizon), continuous metric-major; bank, tail and mirror items
-    of one horizon therefore sit together (--order shuffle gives the seeded random order of the first run-2 attempt);
+    of one horizon therefore sit together;
   * continuous prompts are capped at 20 (Micropolis's effective cap: 5 metrics x 4 horizons per snapshot), binary at 50;
   * each prompt is sent once; an answer that does not parse stays missing (--reask N to re-ask, as run 1 did).
 The prompt keeps the run-1 wording: intro, "Question Background", the world report, then the numbered questions
@@ -25,12 +23,7 @@ each with its resolution criteria, then the instruction and an answer block mode
 (<<<PROBABILITIES>>> Q1: 0.65 ... <<<END>>>, or <<<PERCENTILES>>> Q1: p5=.., p25=.., p50=.., p75=.., p95=.. <<<END>>>).
 The report prefix is one content part with a cache_control breakpoint on first-party hosts.
 
-Natural conditionals (turn 2).  --t2 grouped (default): one continuation per (batch, revealed fact): the fact is
-stated once and the model re-answers only the questions of that batch that have a cell with that fact, by number.
---t2 percell: one continuation per cell, re-asking one question, as in run 1.  The no-news control is one
-continuation per batch re-asking its control questions.  Scoring is unchanged: one row per (model, item, arm).
-
-Rows.  results.jsonl has one row per (model, item, arm) with `value`, as score_v1.py expects, plus the batch id,
+Rows.  results.jsonl has one row per (model, item, arm) with `value`, as score.py expects, plus the batch id,
 the position in the batch and the call's usage divided by the number of questions asked (`cost_share`).  calls.jsonl
 has one record per API call: the messages sent, the response text and reasoning, usage, cost, provider, timing.
 Both are append-only and the run resumes from them.  A call whose answer block misses any asked question is
@@ -43,7 +36,7 @@ per model; DeepSeek V4 Flash at effort low, which it ignores, as in the other tw
 The API key comes from OPENROUTER_API_KEY, exported or in the repository's credentials/.env (a symlink to a
 directory outside the checkout). Nothing under this folder holds a credential.
 """
-import argparse, collections, csv, hashlib, json, math, os, random, re, sys, threading, time, urllib.error, urllib.request
+import argparse, collections, csv, json, math, os, random, re, sys, threading, time, urllib.error, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -66,7 +59,6 @@ def with_civs(prefix):
 
 
 REPORTS = DATA / "reports"
-SEED = 2026
 FILES = {"bank": "bank_750", "tails": "tails_300", "mirrors": "mirrors_50", "continuous": "continuous_300"}
 FIRST_PARTY = ("anthropic/", "openai/", "google/")
 
@@ -114,17 +106,6 @@ Q2: p5=100, p25=200, p50=300, p75=400, p95=500
 <<<END>>>
 Provide one such line for each of the {n} questions, replacing the example values with your actual percentile estimates."""
 QUESTION = "{k}. {question}\n   Resolution Criteria: {criteria}\n"
-TURN2 = """{preamble}
-
-Given this, please answer the following question{s} from the list above again: {qlist}. Reason about what, if anything, this changes, and end your response with your updated probabilit{ies} in this exact format:
-<<<PROBABILITIES>>>
-{example}
-<<<END>>>"""
-NO_NEWS = runcfg.no_news("""The game has continued. No new information about turns 61 through 90 is available. If you wish, revise your forecast{s} for the following question{s} from the list above: {qlist}. Please answer {them} again and end your response with your probabilit{ies} in this exact format:
-<<<PROBABILITIES>>>
-{example}
-<<<END>>>""", RUN)
-
 _rep = {}
 
 
@@ -147,14 +128,6 @@ def user_content(prefix, tail, model_id):
     if model_id.startswith(FIRST_PARTY):
         return [{"type": "text", "text": prefix, "cache_control": {"type": "ephemeral"}}, {"type": "text", "text": tail}]
     return prefix + tail
-
-
-def followup(template, preamble, positions, kind="bin"):
-    ql = ", ".join(f"Q{p}" for p in positions)
-    ex = "\n".join(f"Q{p}: 0.xx" for p in positions)
-    many = len(positions) > 1
-    return template.format(preamble=preamble, s="s" if many else "", ies="ies" if many else "y", them="them" if many else "it",
-                           qlist=ql, example=ex)
 
 
 # ---------------------------------------------------------------- parsing
@@ -244,72 +217,31 @@ def even_split(seq, cap):
     return out
 
 
-def build_batches(sets, cap, t2_mode, cap_cont=None):
+def build_batches(sets, cap, cap_cont=None):
+    """The turn-1 prompts: [batch...], each with id, world, kind, items (set items in prompt order), prefix and tail."""
     cap_cont = cap if cap_cont is None else cap_cont
-    """-> dict(t1=[batch...], t2=[job...], nonews=[job...]).  A batch: id, world, kind, items (list of set items),
-    prefix, tail.  A t2 job: id, batch_id, cells [(cell, position)], preamble.  A nonews job: id, batch_id, [(qid, position)]."""
     sets = set(sets.split(",") if isinstance(sets, str) else sets)
     S = {}
     for name, f in FILES.items():
-        if name in sets or (name in ("bank",) and "natcond" in sets):
+        if name in sets:
             for i in json.load(open(SETS / f"{f}.json")):
                 S.setdefault(i["id"], dict(i, set=name))
-    nc, extra = [], {}
-    if "natcond" in sets:
-        nc = json.load(open(SETS / "natcond_600.json"))
-        extra = {i["id"]: dict(i, set="extra") for i in json.load(open(SETS / "natcond_extra_turn1.json"))}
-        for c in nc:                     # every natcond question needs a turn-1 answer: bank items or the extra questions
-            if c["qid"] not in S:
-                S[c["qid"]] = extra[c["qid"]]
     by = collections.defaultdict(list)
     for i in S.values():
         kind = "cont" if i["set"] == "continuous" else "bin"
         by[(i["world"], kind)].append(i)
-    batches, pos_of = [], {}
+    batches = []
     for (world, kind) in sorted(by):
         items = sorted(by[(world, kind)], key=lambda i: i["id"])
-        if ORDER == "shuffle":
-            random.Random(f"{SEED}:{world}:{kind}").shuffle(items)
-        elif kind == "bin":     # Micropolis "turn" sort: every question of one horizon before the next horizon; families in name order inside it
+        if kind == "bin":       # Micropolis "turn" sort: every question of one horizon before the next horizon; families in name order inside it
             items.sort(key=lambda i: (i["T"], i["family"], i["id"]))
         else:                   # Micropolis "metric" sort: every horizon of one quantity first
             items.sort(key=lambda i: (i["family"], i.get("metric") or "", i["T"], i["id"]))
         chunks = even_split(items, cap_cont if kind == 'cont' else cap)
         for ci, chunk in enumerate(chunks, 1):
-            bid = f"{world}_{kind}_c{ci}of{len(chunks)}"
             pre, tail = make_prompt(kind, world, chunk)
-            batches.append(dict(id=bid, world=world, kind=kind, items=chunk, prefix=pre, tail=tail))
-            for k, i in enumerate(chunk, 1):
-                pos_of[i["id"]] = (bid, k)
-    t2, nonews = [], []
-    if nc:
-        if t2_mode == "grouped":
-            groups = collections.OrderedDict()
-            for c in nc:
-                bid, k = pos_of[c["qid"]]
-                groups.setdefault((bid, c["rev_id"]), []).append((c, k))
-            for (bid, rev), cells in groups.items():
-                cells.sort(key=lambda ck: ck[1])
-                t2.append(dict(id=f"t2:{bid}:{rev}", batch_id=bid, world=bid.split("_")[0], cells=cells, preamble=cells[0][0]["turn2_preamble"]))
-        else:
-            for c in nc:
-                bid, k = pos_of[c["qid"]]
-                t2.append(dict(id=f"t2:{bid}:{c['rev_id']}:{c['qid']}", batch_id=bid, world=bid.split("_")[0], cells=[(c, k)], preamble=c["turn2_preamble"]))
-        nn = collections.OrderedDict()
-        for c in nc:
-            if c["control_no_news"]:
-                bid, k = pos_of[c["qid"]]
-                nn.setdefault(bid, {})[c["qid"]] = k
-        for bid, qs in nn.items():
-            nonews.append(dict(id=f"nonews:{bid}", batch_id=bid, world=bid.split("_")[0], qids=sorted(qs.items(), key=lambda x: x[1])))
-    return dict(t1=batches, t2=t2, nonews=nonews), pos_of
-
-
-def smoke_filter(jobs, n_bin=1, n_cont=1):
-    """The first binary and the first continuous batch of one world, with their turn-2 and no-news jobs."""
-    keep = [b for b in jobs["t1"] if b["kind"] == "bin"][:n_bin] + [b for b in jobs["t1"] if b["kind"] == "cont"][:n_cont]
-    ids = {b["id"] for b in keep}
-    return dict(t1=keep, t2=[j for j in jobs["t2"] if j["batch_id"] in ids], nonews=[j for j in jobs["nonews"] if j["batch_id"] in ids])
+            batches.append(dict(id=f"{world}_{kind}_c{ci}of{len(chunks)}", world=world, kind=kind, items=chunk, prefix=pre, tail=tail))
+    return batches
 
 
 # ---------------------------------------------------------------- OpenRouter
@@ -351,7 +283,6 @@ def build_body(model, messages, max_tokens_default=32768):
 
 
 STREAM = True          # --no-stream turns it off
-ORDER = "fabio"
 REASK = 0
 IDLE_TIMEOUT = 180     # seconds without a byte from the server before the attempt is abandoned and retried
 FINAL_4XX = (400, 401, 403, 404)   # codes a resend of the same request cannot change
@@ -449,25 +380,25 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--models", default="", help="comma list of names or OpenRouter ids from the models file; default = every row")
     ap.add_argument("--models-file", default=str(runcfg.models_file(RUN, DATA)))
-    ap.add_argument("--sets", default="bank,tails,mirrors,continuous", help="run 2 default: the natural conditionals stay unbatched (elicit_natcond.py); add natcond to batch them")
+    ap.add_argument("--sets", default="bank,tails,mirrors,continuous", help="sets to ask (the natural conditionals go through elicit_natcond.py)")
     ap.add_argument("--out", required=RUN.dir is None, help="default with a run: <run>/evals/<UTC timestamp>",
                     default=str(RUN.dir / "evals" / time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())) if RUN.dir else None)
     ap.add_argument("--per-prompt", type=int, default=50)
     ap.add_argument("--per-prompt-cont", type=int, default=20, help="cap for continuous prompts (Micropolis: 20; 0 = same as --per-prompt)")
-    ap.add_argument("--order", default="fabio", choices=["fabio", "shuffle"], help="question order inside a prompt: Micropolis corpus order (horizon-major binary, metric-major continuous) or a seeded shuffle")
     ap.add_argument("--reask", type=int, default=0, help="re-ask a prompt whose answers did not all parse this many times (Micropolis: 0, each prompt sent once)")
-    ap.add_argument("--t2", default="grouped", choices=["grouped", "percell"])
     ap.add_argument("--workers", type=int, default=0, help="override the models-file workers column")
-    ap.add_argument("--limit-batches", type=int, default=0, help="only the first N turn-1 batches (and their follow-ups)")
-    ap.add_argument("--smoke", action="store_true", help="one binary and one continuous batch of one world, with follow-ups")
     ap.add_argument("--dry-run", action="store_true", help="build the jobs, print counts and write PREFLIGHT.md, make no calls")
     ap.add_argument("--no-stream", action="store_true", help="plain (non-streamed) completions")
     ap.add_argument("--idle-timeout", type=int, default=180, help="seconds without data before a streamed attempt is retried")
     a = ap.parse_args()
+    bad = [s for s in a.sets.split(",") if s not in FILES]
+    if bad:
+        ap.error(f"--sets: unknown or unsupported {', '.join(map(repr, bad))}; choose from {', '.join(FILES)} "
+                 "(the natural conditionals go through elicit_natcond.py)")
     global STREAM, IDLE_TIMEOUT
     STREAM, IDLE_TIMEOUT = not a.no_stream, a.idle_timeout
-    global ORDER, REASK
-    ORDER, REASK = a.order, a.reask
+    global REASK
+    REASK = a.reask
     from fbsim_core.local import load_env
     load_env()  # credentials/.env; an exported variable wins
     KEY = os.environ.get("OPENROUTER_API_KEY")
@@ -478,34 +409,19 @@ def main():
         missing = [w for w in want if not any(m["name"] == w or m["openrouter_id"] == w for m in models)]
         if missing:
             sys.exit(f"not in models file: {missing}")
-    jobs, pos_of = build_batches(a.sets, a.per_prompt, a.t2, a.per_prompt_cont or None)
-    if a.smoke:
-        jobs = smoke_filter(jobs)
-    if a.limit_batches:
-        keep = {b["id"] for b in jobs["t1"][:a.limit_batches]}
-        jobs = dict(t1=jobs["t1"][:a.limit_batches], t2=[j for j in jobs["t2"] if j["batch_id"] in keep], nonews=[j for j in jobs["nonews"] if j["batch_id"] in keep])
-    n_q = sum(len(b["items"]) for b in jobs["t1"])
-    sizes = sorted(len(b["items"]) for b in jobs["t1"])
-    print(f"per model: turn-1 prompts={len(jobs['t1'])} ({n_q} questions; batch sizes {sizes[0]}-{sizes[-1]}) "
-          f"turn-2 calls={len(jobs['t2'])} ({sum(len(j['cells']) for j in jobs['t2'])} cells; mode {a.t2}) "
-          f"no-news calls={len(jobs['nonews'])} ({sum(len(j['qids']) for j in jobs['nonews'])} questions); "
-          f"total calls={len(jobs['t1']) + len(jobs['t2']) + len(jobs['nonews'])}; models={len(models)}", flush=True)
+    batches = build_batches(a.sets, a.per_prompt, a.per_prompt_cont or None)
+    n_q = sum(len(b["items"]) for b in batches)
+    sizes = sorted(len(b["items"]) for b in batches)
+    print(f"per model: {len(batches)} prompts ({n_q} questions; batch sizes {sizes[0]}-{sizes[-1]}); models={len(models)}", flush=True)
     if a.dry_run:
         out = Path(a.out)
         out.mkdir(parents=True, exist_ok=True)
-        b = jobs["t1"][0]
-        bc = next(x for x in jobs["t1"] if x["kind"] == "cont")
-        t2j = next((j for j in jobs["t2"] if j["batch_id"] == b["id"]), None)
-        nnj = next((j for j in jobs["nonews"] if j["batch_id"] == b["id"]), None)
-        L = ["# Preflight, elicit (batched)", "", f"Jobs per model: {len(jobs['t1'])} turn-1 prompts, {len(jobs['t2'])} turn-2 calls, "
-             f"{len(jobs['nonews'])} no-news calls.", "", "## Example request body (first model, first batch; report truncated)", "```json",
+        b = batches[0]
+        bc = next(x for x in batches if x["kind"] == "cont")
+        L = ["# Preflight, elicit (batched)", "", f"Prompts per model: {len(batches)}.", "", "## Example request body (first model, first batch; report truncated)", "```json",
              json.dumps(build_body(models[0], [{"role": "user", "content": user_content(b["prefix"][:600] + " ...", b["tail"], models[0]["openrouter_id"])}]), indent=1)[:4000],
              "```", "", f"## Turn-1 binary prompt, batch {b['id']} ({len(b['items'])} questions)", "```", b["prefix"][:1200] + "\n[... report continues ...]\n" + b["tail"], "```",
              "", f"## Turn-1 continuous prompt, batch {bc['id']} ({len(bc['items'])} questions): tail only", "```", bc["tail"], "```"]
-        if t2j:
-            L += ["", f"## Turn-2 follow-up ({t2j['id']}, {len(t2j['cells'])} cell(s))", "```", followup(TURN2, t2j["preamble"], [k for _, k in t2j["cells"]]), "```"]
-        if nnj:
-            L += ["", f"## No-news follow-up ({nnj['id']}, {len(nnj['qids'])} question(s))", "```", followup(NO_NEWS, "", [k for _, k in nnj["qids"]]), "```"]
         (out / "PREFLIGHT.md").write_text("\n".join(L) + "\n")
         print("wrote", out / "PREFLIGHT.md")
         return
@@ -571,52 +487,20 @@ def main():
                                  batch=meta["batch_id"], call_id=call_id, position=k, n_in_call=n, attempts=best_attempt, ts=rec["ts"],
                                  cost_share=(best.get("cost") or 0) / n, tokens_in=best.get("tokens_in"), tokens_out=best.get("tokens_out"),
                                  tokens_reasoning=best.get("tokens_reasoning"), tokens_cached=best.get("tokens_cached"), provider=best.get("provider"),
-                                 finish=best.get("finish"), error=best.get("error"), **({"t1_value": meta["t1_values"].get(item)} if "t1_values" in meta else {})))
+                                 finish=best.get("finish"), error=best.get("error")))
             emit_rows(rows)
             return rec
 
         # turn 1: the first batch of every (world, kind) first so its report prefix is cached before the rest arrive
         firsts, rest, seen = [], [], set()
-        for b in jobs["t1"]:
+        for b in batches:
             g = (b["world"], b["kind"])
             (rest if g in seen else firsts).append(b)
             seen.add(g)
-        t1_msgs = {b["id"]: [{"role": "user", "content": user_content(b["prefix"], b["tail"], mid)}] for b in jobs["t1"]}
+        t1_msgs = {b["id"]: [{"role": "user", "content": user_content(b["prefix"], b["tail"], mid)}] for b in batches}
         with ThreadPoolExecutor(W) as ex:
             list(ex.map(lambda b: run_call(f"t1:{b['id']}", "t1", t1_msgs[b["id"]], {k: i["id"] for k, i in enumerate(b["items"], 1)}, b["kind"],
                                            dict(world=b["world"], batch_id=b["id"])), firsts + rest))
-        # follow-ups continue the stored turn-1 exchange of their batch
-        def t1_text(bid):
-            c = calls_done.get((mid, f"t1:{bid}"))
-            return c["text"] if c and c.get("text") else None
-
-        def t1_values(bid):
-            c = calls_done.get((mid, f"t1:{bid}"))
-            if not c:
-                return {}
-            b = next(x for x in jobs["t1"] if x["id"] == bid)
-            parsed, _ = parse_block(c["text"], set(range(1, len(b["items"]) + 1)), "bin")
-            return {i["id"]: parsed.get(k) for k, i in enumerate(b["items"], 1)}
-
-        def follow(job, arm):
-            bid = job["batch_id"]
-            t1 = t1_text(bid)
-            if t1 is None:
-                return None
-            if arm == "t2":
-                positions = [k for _, k in job["cells"]]
-                asked = {k: c["qid"] + "|" + c["rev_id"] for c, k in job["cells"]}
-                text = followup(TURN2, job["preamble"], positions)
-            else:
-                positions = [k for _, k in job["qids"]]
-                asked = {k: qid for qid, k in job["qids"]}
-                text = followup(NO_NEWS, "", positions)
-            msgs = t1_msgs[bid] + [{"role": "assistant", "content": t1}, {"role": "user", "content": text}]
-            return run_call(job["id"], arm, msgs, asked, "bin", dict(world=job["world"], batch_id=bid, t1_values=t1_values(bid)))
-
-        with ThreadPoolExecutor(W) as ex:
-            list(ex.map(lambda j: follow(j, "t2"), jobs["t2"]))
-            list(ex.map(lambda j: follow(j, "nonews"), jobs["nonews"]))
         mine = [c for (m, _), c in calls_done.items() if m == mid]
         inc = sum(1 for c in mine if not c.get("complete"))
         print(f"{model['name']} ({mid}): {len(mine)} calls, {inc} with unparsed answers, ${spent[mid]:.2f} this session, {time.time() - t0:.0f}s, workers={W}", flush=True)

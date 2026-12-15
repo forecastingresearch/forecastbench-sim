@@ -12,8 +12,7 @@ sets = {}
 for name, f in e.FILES.items():
     for i in json.load(open(e.SETS / f"{f}.json")):
         sets[i["id"]] = dict(i, set=name)
-jobs, _ = e.build_batches("bank,tails,mirrors,continuous", 50, "grouped", 20)
-batches = {b["id"]: b for b in jobs["t1"]}
+batches = {b["id"]: b for b in e.build_batches("bank,tails,mirrors,continuous", 50, 20)}
 tot = collections.Counter()
 for d in sorted(glob.glob(f"{D}/*/")):
     if os.path.basename(d.rstrip("/")) == "logs" or not (os.path.exists(f"{d}/calls.jsonl") or os.path.exists(f"{d}/calls.jsonl.gz")):

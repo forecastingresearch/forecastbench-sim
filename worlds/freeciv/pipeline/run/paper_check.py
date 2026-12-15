@@ -28,15 +28,14 @@ def check_prompts(data: Path) -> list[str]:
     sys.argv = [sys.argv[0], "--paper"]
     sys.path.insert(0, str(HERE))
     import elicit
-    elicit.ORDER = "fabio"
-    jobs, _ = elicit.build_batches("bank,tails,mirrors,continuous", 50, "grouped", 20)
+    batches = elicit.build_batches("bank,tails,mirrors,continuous", 50, 20)
     bad = []
     for d in sorted((data / BATCHED).iterdir()):
         with gzip.open(d / "calls.jsonl.gz", "rt") as f:
             calls = [json.loads(line) for line in f]
         model = calls[0]["model"]
         want = {f"t1:{b['id']}": [{"role": "user", "content": elicit.user_content(b["prefix"], b["tail"], model)}]
-                for b in jobs["t1"]}
+                for b in batches}
         t1 = [c for c in calls if c["call_id"].startswith("t1:")]
         same = sum(1 for c in t1 if c["messages"] == want.get(c["call_id"]))
         if same != len(t1) or len(t1) != len(want):
