@@ -7,7 +7,6 @@ import urllib.request
 from copy import copy
 from datetime import datetime
 from html.parser import HTMLParser
-from urllib.error import HTTPError
 from urllib.parse import urljoin
 
 from filelock import FileLock
@@ -304,22 +303,25 @@ class PortStatusParser(HTMLParser):
             r".*Process status: (?P<status>[a-zA-Z]+).*Process Uptime: (?P<uptime>\d+).*count (?P<user>\d+).*"
         )
 
-    def update(self):
-        self.data = {}
-        try:
-            with urllib.request.urlopen(
-                urljoin(self.host_url, self.status_purl)
-            ) as response:
-                html = response.read()
-        except HTTPError as error:
-            raise ValueError(
-                f"Cannot open status_purl {self.status_purl} host {self.host_url}",
-            ) from error
-
-        self.feed(str(html))
-        if fc_web_args['client_port'] not in self.data:
-            time.sleep(0.05)
-            self.update()
+    def update(self, timeout_s=300):
+        """Read the status page until it lists our client port (publite2 starts the servers gradually)."""
+        deadline = time.monotonic() + timeout_s
+        last = "not listed"
+        while True:
+            self.data = {}
+            try:  # the stack may still be starting: refused connections, errors and timeouts are retried
+                with urllib.request.urlopen(urljoin(self.host_url, self.status_purl), timeout=10) as response:
+                    html = response.read()
+                self.feed(str(html))
+                if fc_web_args['client_port'] in self.data:
+                    return
+                last = "not listed"
+            except OSError as error:  # URLError, refused connections and timeouts are OSErrors
+                last = f"{type(error).__name__}: {error}"
+            if time.monotonic() > deadline:
+                raise TimeoutError(f"port {fc_web_args['client_port']} is not on {self.host_url}/{self.status_purl}"
+                                   f" after {timeout_s:.0f} s ({last})")
+            time.sleep(0.5)
 
     def handle_starttag(self, tag, attrs):
         if tag == "a":
@@ -366,7 +368,7 @@ class PortStatusParser(HTMLParser):
 
     def parse_port_html(self, port_url):
         now = time.time()
-        with urllib.request.urlopen(self.host_url + port_url) as response:
+        with urllib.request.urlopen(self.host_url + port_url, timeout=10) as response:
             html = response.read()
         result = self.port_parser.match(str(html))
         if result is None:
