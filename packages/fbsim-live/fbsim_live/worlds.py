@@ -13,8 +13,14 @@ MICROPOLIS_CITIES = frozenset({
     "scenario_hamburg", "scenario_rio_de_janeiro", "scenario_san_francisco", "scenario_tokyo", "senri",
     "southpac", "splats", "wetcity", "yokohama",
 })
-MICROPOLIS_GAME_LEVELS = (0, 1, 2)  # in the ids, but run_sim.js cannot set it yet (README, "Open point")
+MICROPOLIS_GAME_LEVELS = (0, 1, 2)  # easy, medium, hard: the engine's --game-level
 MICROPOLIS_MAX_SEED = 2**31 - 1
+# gen-micropolis's templates: binary questions A1-A25 and the numeric metrics (totalFunds only without censor_funds).
+MICROPOLIS_BINARY_TEMPLATES = tuple(f"A{i}" for i in range(1, 26))
+MICROPOLIS_NUMERIC_TEMPLATES = ("cityPop", "totalFunds", "trafficAverage", "pollutionAverage", "crimeAverage",
+                                "landValueAverage")
+MICROPOLIS_REPORT_DEFAULTS = {"variant": "default", "history_freq": 24, "history_length": -1, "census": True,
+                              "censor_funds": True, "effectiveness": False}
 
 
 def _is_int(v: Any) -> bool:
@@ -53,6 +59,28 @@ class MicropolisWorld:
 
     def world_definition(self) -> dict:
         return {**self.trunk_definition(), "kind": "world", "snapshot_turn": self.snapshot_turn}
+
+    @staticmethod
+    def check_settings(settings: dict) -> None:
+        """Raise ValueError on report options or template ids gen-micropolis does not know."""
+        report = settings["report"]
+        if unknown := sorted(set(report) - set(MICROPOLIS_REPORT_DEFAULTS)):
+            raise ValueError(f"report: unknown keys {unknown} (known: {sorted(MICROPOLIS_REPORT_DEFAULTS)})")
+        r = {**MICROPOLIS_REPORT_DEFAULTS, **report}
+        if r["variant"] != "default":
+            raise ValueError(f"report.variant {r['variant']!r}: only \"default\" exists")
+        if not _is_int(r["history_freq"]) or r["history_freq"] <= 0:
+            raise ValueError(f"report.history_freq must be a positive integer, got {r['history_freq']!r}")
+        if not _is_int(r["history_length"]) or not (r["history_length"] == -1 or r["history_length"] > 0):
+            raise ValueError(f"report.history_length must be -1 (all) or a positive integer, got {r['history_length']!r}")
+        if bad := [k for k in ("census", "censor_funds", "effectiveness") if not isinstance(r[k], bool)]:
+            raise ValueError(f"report.{bad[0]} must be true or false, got {r[bad[0]]!r}")
+        if settings["templates"] != "all":
+            known = {f"micropolis.{t}" for t in MICROPOLIS_BINARY_TEMPLATES + MICROPOLIS_NUMERIC_TEMPLATES
+                     if not (r["censor_funds"] and t == "totalFunds")}
+            if unknown := sorted(set(settings["templates"]) - known):
+                note = " (totalFunds is not asked with report.censor_funds)" if "micropolis.totalFunds" in unknown else ""
+                raise ValueError(f"templates: unknown template ids {unknown}{note}")
 
 
 WORLD_MODELS = {m.simulator: m for m in (MicropolisWorld,)}

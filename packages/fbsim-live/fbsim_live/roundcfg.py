@@ -11,6 +11,14 @@ from fbsim_live.worlds import KEY_FIELDS, WORLD_MODELS
 SCHEMA_VERSION = 1
 ROLES = ("primary", "spare")
 SETTINGS_FIELDS = ("horizons", "n_continuations", "templates", "interventions", "report")
+# quality_filter fields per simulator: field -> required.
+QUALITY_FILTERS = {
+    "micropolis": {"max_failed_continuations_share": True},
+}
+QUALITY_CHECKS = {
+    "max_failed_continuations_share": (
+        lambda v: isinstance(v, int | float) and not isinstance(v, bool) and 0 <= v <= 1, "a number from 0 to 1"),
+}
 
 
 class RoundConfigError(ValueError):
@@ -60,6 +68,8 @@ def _check_settings(settings: dict, where: str) -> None:
         raise RoundConfigError(f"{where}: templates must be \"all\" or a list of template ids, got {t!r}")
     if not isinstance(settings["interventions"], list):
         raise RoundConfigError(f"{where}: interventions must be a list")
+    if settings["interventions"]:
+        raise RoundConfigError(f"{where}: interventions are not supported yet (base arm only): use []")
     if not isinstance(settings["report"], dict):
         raise RoundConfigError(f"{where}: report must be an object")
 
@@ -95,7 +105,34 @@ def _world_entry(i: int, entry: Any, defaults: dict) -> WorldEntry:
         raise RoundConfigError(f"{where} ({sim}): {e}") from None
     settings = {f: merged[f] for f in SETTINGS_FIELDS}
     _check_settings(settings, where)
+    try:
+        world.check_settings(settings)
+    except ValueError as e:
+        raise RoundConfigError(f"{where} ({sim}): {e}") from None
     return WorldEntry(order=i, role=role, world=world, settings=settings)
+
+
+def _check_quality_filter(qf: Any, simulators: set[str]) -> None:
+    if not isinstance(qf, dict):
+        raise RoundConfigError("quality_filter must be an object of per-simulator objects")
+    if unknown := sorted(set(qf) - set(QUALITY_FILTERS)):
+        raise RoundConfigError(f"quality_filter: unknown simulators {unknown}")
+    for sim in sorted(simulators | set(qf)):
+        fields, section = QUALITY_FILTERS.get(sim, {}), qf.get(sim)
+        if section is None:
+            if any(fields.values()):
+                raise RoundConfigError(f"quality_filter.{sim} is missing (needs {sorted(fields)})")
+            continue
+        if not isinstance(section, dict):
+            raise RoundConfigError(f"quality_filter.{sim} must be an object")
+        if unknown := sorted(set(section) - set(fields)):
+            raise RoundConfigError(f"quality_filter.{sim}: unknown fields {unknown} (known: {sorted(fields)})")
+        if missing := sorted(f for f, required in fields.items() if required and f not in section):
+            raise RoundConfigError(f"quality_filter.{sim}: missing fields {missing}")
+        for f, v in section.items():
+            ok, what = QUALITY_CHECKS[f]
+            if not ok(v):
+                raise RoundConfigError(f"quality_filter.{sim}.{f} must be {what}, got {v!r}")
 
 
 def parse_round_config(raw: Any, round_label: str) -> RoundConfig:
@@ -119,6 +156,7 @@ def parse_round_config(raw: Any, round_label: str) -> RoundConfig:
     entries = [_world_entry(i, w, defaults) for i, w in enumerate(worlds)]
     if not any(e.role == "primary" for e in entries):
         raise RoundConfigError("the round has no primary world")
+    _check_quality_filter(raw.get("quality_filter", {}), {e.world.simulator for e in entries})
     return RoundConfig(round=round_label, worlds=entries)
 
 

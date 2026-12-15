@@ -29,6 +29,9 @@ class Image:
 IMAGES = {
     "base": Image("packages/fbsim-live/docker/base.Dockerfile",
                   ("pyproject.toml", "uv.lock", "packages/fbsim-core", "packages/fbsim-live")),
+    "micropolis": Image("packages/fbsim-live/docker/micropolis.Dockerfile",
+                        ("pyproject.toml", "uv.lock", "packages/fbsim-core", "packages/fbsim-benchmark",
+                         "packages/fbsim-live", "worlds/micropolis")),
 }
 
 

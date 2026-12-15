@@ -29,6 +29,7 @@ CONFIG = {
         "snapshot_turn": 1200, "horizons": [144, 240, 336, 480], "n_continuations": 1000, "templates": "all",
         "interventions": [], "report": {"variant": "default", "history_freq": 24, "census": True, "censor_funds": True},
     }},
+    "quality_filter": {"micropolis": {"max_failed_continuations_share": 0.02}},
     "worlds": [
         {"simulator": "micropolis", "role": "primary", "city": "kobe", "disasters": True, "game_level": 1, "trunk_seed": 1918374651},
         {"simulator": "micropolis", "role": "primary", "city": "kyoto", "disasters": True, "game_level": 0, "trunk_seed": 771023485},
@@ -222,12 +223,35 @@ def test_concurrent_ledger_update(tmp_path):
     (lambda c: c["defaults"]["micropolis"].update(trunk_seed=1), "per world"),
     (lambda c: c.update(round="2027-02-15"), "rounds/2027-02-14"),
     (lambda c: [w.update(role="spare") for w in c["worlds"]], "no primary"),
+    (lambda c: c["worlds"][0].update(interventions=[{"kind": "fire"}]), "interventions are not supported"),
+    (lambda c: c["worlds"][0].update(report={"history": 3}), r"report: unknown keys \['history'\]"),
+    (lambda c: c["worlds"][0].update(report={"variant": "snapshot"}), "variant"),
+    (lambda c: c["worlds"][0].update(report={"history_freq": 0}), "history_freq"),
+    (lambda c: c["worlds"][0].update(report={"history_length": 0}), "history_length"),
+    (lambda c: c["worlds"][0].update(report={"census": 1}), "census must be true or false"),
+    (lambda c: c["worlds"][0].update(templates=["micropolis.B3"]), r"unknown template ids \['micropolis.B3'\]"),
+    (lambda c: c["worlds"][0].update(templates=["micropolis.totalFunds"]), "not asked with report.censor_funds"),
+    (lambda c: c.pop("quality_filter"), "quality_filter.micropolis is missing"),
+    (lambda c: c.update(quality_filter=[]), "quality_filter must be an object"),
+    (lambda c: c["quality_filter"].update(starsim={}), "unknown simulators"),
+    (lambda c: c["quality_filter"].update(micropolis={}), "missing fields"),
+    (lambda c: c["quality_filter"]["micropolis"].update(max_failed_share=0.1), "unknown fields"),
+    (lambda c: c["quality_filter"]["micropolis"].update(max_failed_continuations_share=True), "from 0 to 1"),
+    (lambda c: c["quality_filter"]["micropolis"].update(max_failed_continuations_share=1.5), "from 0 to 1"),
+    (lambda c: c["quality_filter"]["micropolis"].update(max_failed_continuations_share="0.1"), "from 0 to 1"),
 ])
 def test_bad_configs(change, match):
     cfg = copy.deepcopy(CONFIG)
     change(cfg)
     with pytest.raises(RoundConfigError, match=match):
         parse_round_config(cfg, D1)
+
+
+def test_good_settings_and_quality_filters():
+    cfg = copy.deepcopy(CONFIG)
+    cfg["worlds"][0].update(templates=["micropolis.A25", "micropolis.totalFunds"], report={"censor_funds": False})
+    cfg["quality_filter"]["micropolis"]["max_failed_continuations_share"] = 0
+    assert parse_round_config(cfg, D1).worlds[0].settings["templates"] == ["micropolis.A25", "micropolis.totalFunds"]
 
 
 def test_micropolis_cities_match_the_engine():

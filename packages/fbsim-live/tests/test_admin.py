@@ -70,7 +70,7 @@ def test_deploy_skips_existing_image(gc, capsys):
 
 
 def test_deploy_dry_run_changes_nothing(gc, capsys):
-    admin.deploy(load_jobs(), DEV, [], dry_run=True)
+    admin.deploy(load_jobs(), DEV, ["list-worlds"], dry_run=True)
     out = capsys.readouterr().out
     assert "would build" in out and "would run: gcloud run jobs deploy fbs-dev-list-worlds" in out
     assert '"FBS_COMMIT=abc123"' in out and '{"FBS_ENVS_JSON":' in out  # the temporary files, shown
@@ -93,7 +93,7 @@ def test_deploy_refusals(gc, monkeypatch):
         admin.deploy(load_jobs(), DEV, ["nope"], dry_run=True)
     monkeypatch.setattr(admin, "code_version", lambda: ("abc123", True))
     with pytest.raises(EnvError, match="clean checkout"):
-        admin.deploy(load_jobs(), DEV, [], dry_run=True)
+        admin.deploy(load_jobs(), DEV, ["list-worlds"], dry_run=True)
 
 
 def test_deployed_jobs_read_their_env_from_the_job(monkeypatch, tmp_path):
@@ -151,7 +151,7 @@ def test_prod_deploy_tags_the_image_before_deploying(gc, monkeypatch):
 
 
 def test_dev_deploy_does_not_tag(gc):
-    admin.deploy(load_jobs(), DEV, [], dry_run=False)
+    admin.deploy(load_jobs(), DEV, ["list-worlds"], dry_run=False)
     assert not gc.named("artifacts", "docker", "tags")
 
 

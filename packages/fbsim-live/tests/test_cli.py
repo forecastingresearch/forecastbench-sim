@@ -16,6 +16,7 @@ CONFIG = {
     "schema_version": 1, "round": D, "forecast_due_date": D, "seed": 1,
     "defaults": {"micropolis": {"snapshot_turn": 1200, "horizons": [144], "n_continuations": 10, "templates": "all",
                                 "interventions": [], "report": {}}},
+    "quality_filter": {"micropolis": {"max_failed_continuations_share": 0.02}},
     "worlds": [{"simulator": "micropolis", "role": "primary", "city": "kobe", "disasters": True, "game_level": 1,
                 "trunk_seed": 7}],
 }

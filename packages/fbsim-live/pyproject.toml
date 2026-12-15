@@ -15,6 +15,7 @@ fbs = "fbsim_live.cli:main"
 
 [project.optional-dependencies]
 dev = ["pytest"]
+micropolis = ["micropolis-world"]  # gen-micropolis, and its image
 
 [build-system]
 requires = ["setuptools>=61"]
@@ -29,6 +30,7 @@ fbsim_live = ["envs.toml"]
 
 [tool.uv.sources]
 fbsim-core = { workspace = true }
+micropolis-world = { workspace = true }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

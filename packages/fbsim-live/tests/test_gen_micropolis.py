@@ -1,0 +1,181 @@
+"""gen-micropolis helpers that need no engine."""
+
+import json
+
+import pytest
+
+pytest.importorskip("micropolis_world")
+
+from fbsim_live.jobs import gen_micropolis as gm
+
+
+K = b"k" * 32
+WORLD = {"kind": "world", "version": 1, "simulator": "micropolis", "city": "kobe", "disasters": True,
+         "game_level": 1, "trunk_seed": 1918374651, "snapshot_turn": 1200}
+
+
+def test_seeds_are_distinct_31_bit_stable_and_keyed():
+    import hashlib
+    import hmac
+
+    from fbsim_live.ids import canonical_json
+
+    a = gm.continuation_seeds(K, WORLD, "base", 2000)
+    assert a == gm.continuation_seeds(K, WORLD, "base", 2000)
+    assert len(set(a)) == 2000 and all(0 <= s < 2**31 for s in a)
+    assert a[:10] == gm.continuation_seeds(K, WORLD, "base", 10)
+    assert a[0] == int.from_bytes(hmac.new(K, canonical_json([WORLD, "base", 0, 0]), hashlib.sha256).digest()[:4],
+                                  "big") & 0x7FFFFFFF
+    for other in ({"snapshot_turn": 1201}, {"city": "kyoto"}, {"game_level": 0}, {"disasters": False}):
+        assert a != gm.continuation_seeds(K, WORLD | other, "base", 2000), other
+    assert a != gm.continuation_seeds(b"j" * 32, WORLD, "base", 2000)
+
+
+def test_check_settings():
+    ok = {"templates": "all", "interventions": [], "report": {}}
+    gm.check_settings(ok)
+    for bad, match in (({"report": {"history": 3}}, "unknown keys"), ({"report": {"variant": "snapshot"}}, "variant"),
+                       ({"templates": ["micropolis.B3"]}, "unknown template"),
+                       ({"interventions": [{"x": 1}]}, "not supported")):
+        with pytest.raises(gm.GenMicropolisError, match=match):
+            gm.check_settings(ok | bad)
+
+
+def test_round_config_knows_every_template():
+    from fbsim_live import worlds
+
+    for censor in (True, False):
+        ids = [t["template_id"].removeprefix("micropolis.") for t in gm.candidate_templates("all", censor)]
+        assert sorted(ids) == sorted(t for t in worlds.MICROPOLIS_BINARY_TEMPLATES + worlds.MICROPOLIS_NUMERIC_TEMPLATES
+                                     if not (censor and t == "totalFunds"))
+    gm.check_settings({"templates": [f"micropolis.{t}" for t in ids], "interventions": [],
+                       "report": {"censor_funds": False}})
+
+
+def test_binary_criteria_name_the_window_or_the_turn():
+    from micropolis_world.binary_questions import QUESTIONS
+
+    text = {q.qid: q.text for q in QUESTIONS}
+    assert gm.STATE_TEMPLATES | gm.CHECKPOINT_TEMPLATES <= set(text)
+    for qid, q in text.items():
+        c = gm.resolution_criteria({"type": "binary", "qid": qid}, 1200, 1344)
+        if qid in gm.STATE_TEMPLATES:
+            assert "at turn {HORIZON}" in q and "end of turn 1344" in c and "turn 1200" in c
+        elif qid in gm.CHECKPOINT_TEMPLATES:
+            assert "yearly checkpoint" in q and "yearly checkpoint" in c
+        else:
+            assert "between the current turn and turn {HORIZON}" in q and "turns 1201 to 1344" in c
+
+
+def test_candidate_templates():
+    all_t = gm.candidate_templates("all", censor_funds=True)
+    ids = [t["template_id"] for t in all_t]
+    assert len(ids) == len(set(ids)) == 25 + 5
+    assert "micropolis.A25" in ids and "micropolis.totalFunds" not in ids
+    assert "micropolis.totalFunds" in {t["template_id"] for t in gm.candidate_templates("all", censor_funds=False)}
+    assert [t["template_id"] for t in gm.candidate_templates(["micropolis.A3"], True)] == ["micropolis.A3"]
+    with pytest.raises(gm.GenMicropolisError, match="unknown template"):
+        gm.candidate_templates(["micropolis.B3"], True)
+
+
+def test_question_text_fills_the_turn():
+    t = {"type": "numeric", "text": "What will the population be at turn {resolution_turn}?"}
+    assert gm.question_text(t, 1344) == "What will the population be at turn 1344?"
+    b = next(t for t in gm.candidate_templates("all", True) if t["type"] == "binary")
+    assert "{" not in gm.question_text(b, 1344)
+
+
+def _fake_run(seeds, failed):
+    from micropolis_world import module_globals as g
+    from micropolis_world.binary_questions import QUESTION_IDS
+    from micropolis_world.live import WorldRun
+
+    run = WorldRun(trunk_log=[{"tick": 0}], trunk_events=[], game_level=0, seeds=list(seeds))
+    for h in (10, 20):
+        run.answers[h] = [None if i in failed else {q: i % 2 == 0 for q in QUESTION_IDS} for i in range(len(seeds))]
+        run.values[h] = {m: [None if i in failed else i for i in range(len(seeds))] for m in g.METRICS}
+    run.series = [None if i in failed else {} for i in range(len(seeds))]
+    run.failed = {i: "ValueError: boom" for i in failed}
+    return run
+
+
+@pytest.mark.parametrize(("failed", "status"), [(set(), "done"), ({1}, "done"), ({1, 2}, "rejected"),
+                                                ({0, 1, 2, 3}, "failed")])
+def test_failed_continuations_are_counted_one_by_one(monkeypatch, failed, status):
+    import micropolis_world.live
+    import micropolis_world.report
+    from fbsim_live.context import JobContext
+
+    monkeypatch.setattr(micropolis_world.live, "run_world", lambda *a, **k: _fake_run(a[6], failed))
+    monkeypatch.setattr(micropolis_world.report, "render_world_report", lambda *a, **k: "report")
+    ctx = JobContext.__new__(JobContext)
+    object.__setattr__(ctx, "key", K)
+    params = {"world_id": "w_x", "snapshot_turn": 100,
+              "key": {"city": "kobe", "disasters": True, "game_level": 0, "trunk_seed": 5},
+              "settings": {"horizons": [10, 20], "n_continuations": 4, "templates": ["micropolis.A1",
+                           "micropolis.cityPop"], "interventions": [], "report": {}}}
+    if status == "failed":  # nothing to resolve from: the world fails (and is retried), it is not rejected
+        with pytest.raises(gm.GenMicropolisError, match="all 4 continuations failed"):
+            gm.build_world(ctx, params, 1, {"max_failed_continuations_share": 0.3})
+        return
+    files, fields = gm.build_world(ctx, params, 1, {"max_failed_continuations_share": 0.3})
+    assert fields["status"] == status and fields["n_failed"] == len(failed)
+    ok = [i for i in range(4) if i not in failed]
+    res = [json.loads(line) for line in files["resolutions.jsonl"].decode().splitlines()]
+    pop = next(r for r in res if r["summary"])
+    assert pop["n"] == len(ok) and pop["outcomes"] == ok
+    assert pop["continuations"] == (ok if failed else None)
+    arm = json.loads(files["arms.jsonl"])
+    assert arm["n"] == len(ok) and [f["index"] for f in arm["failed"]] == sorted(failed)
+
+
+def _stream(S, H, seeds, extra=0):
+    """A producer stream: a trunk to turn S, then len(seeds) + extra continuations of H turns."""
+    from micropolis_world import module_globals as g
+
+    def row(t, seed):
+        return {"kind": "stats", "seed": seed, "tick": t * g.TICKS_PER_TURN, "cityClass": 1,
+                "census": {"rubble": 0, "fire": 0, "road": 10}, **dict.fromkeys(g.METRICS, 1)}
+
+    lines = [{"kind": "header", "city": "kobe", "disasters": True, "branchAt": S + 1, "trunkOutput": True,
+              "gameLevel": 0, "nSeeds": len(seeds), "horizon": H},
+             {"kind": "begin", "seed": None}, *(row(t, None) for t in range(S + 1)), {"kind": "end", "seed": None}]
+    for i, s in enumerate([*seeds, *range(1, extra + 1)]):
+        lines += [{"kind": "begin", "seed": s}, *(row(t, s) for t in range(S + 1, S + H + 1)),
+                  {"kind": "end", "seed": s, "index": i}]
+    return [json.dumps(x) for x in lines]
+
+
+def test_consume_tallies_a_stream():
+    from micropolis_world.live import consume
+
+    run = consume(_stream(48, 48, [7, 8]), "kobe", True, 0, 48, [48], [7, 8], ["cityPop"])
+    assert run.seeds == [7, 8] and not run.failed and run.values[48]["cityPop"] == [1, 1]
+
+
+def test_consume_refuses_more_continuations_than_seeds():
+    from micropolis_world.ground_truth import StreamError
+    from micropolis_world.live import consume
+
+    with pytest.raises(StreamError, match="one more than the 2 seeds"):
+        consume(_stream(48, 48, [7, 8], extra=1), "kobe", True, 0, 48, [48], [7, 8], [])
+
+
+def test_a_structural_violation_fails_the_world(monkeypatch):
+    import micropolis_world.live as live
+
+    def violated(city, answers):
+        raise ValueError(f"{city}: structurally impossible question(s) resolved Yes: A17")
+
+    monkeypatch.setattr(live, "check_structural_constraints", violated)
+    with pytest.raises(live.StructuralViolation, match="kobe continuation 0, horizon 48: kobe: .* A17"):
+        live.consume(_stream(48, 48, [7]), "kobe", True, 0, 48, [48], [7], [])
+
+
+def test_a_bad_stream_reports_the_producers_exit_code_and_stderr(monkeypatch, tmp_path):
+    import micropolis_world.live as live
+
+    monkeypatch.setattr(live, "producer_command", lambda *a: ["sh", "-c", "echo '{\"kind\": '; echo boom >&2; exit 3"])
+    monkeypatch.setattr(live.g, "engine_app_path", lambda **k: tmp_path)
+    with pytest.raises(RuntimeError, match=r"JSONDecodeError: .*exit code 3, stderr:\nboom"):
+        live.run_shard("kobe", 1918374651, True, 0, 48, [48], [7], [])
