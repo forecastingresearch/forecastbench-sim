@@ -6,7 +6,7 @@ Output: OUT_DIR/<world>.pkl = {'bin': [inst...], 'Y': bool matrix [n_inst, n_rep
 'reveals': [rev...], 'X': bool matrix, 'civ_names', 'n'}
 Options: --run NAME (or FBSIM_RUN; folders default to the run's consol/ and bank/, turns from its run.env);
 --horizons 90,120 (default: the run's); --binary-only skips continuous instances and reveals."""
-import os, sys, pickle, itertools, collections, numpy as np
+import os, sys, pickle, collections, numpy as np
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import runcfg
 RUN = runcfg.pop_run()

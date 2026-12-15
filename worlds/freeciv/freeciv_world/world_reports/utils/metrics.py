@@ -3,7 +3,7 @@
 This module provides functions to calculate aggregated metrics from game state data.
 """
 
-from typing import Dict, List, Any
+from typing import Dict
 import numpy as np
 
 

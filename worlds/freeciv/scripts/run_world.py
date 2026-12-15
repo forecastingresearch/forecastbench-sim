@@ -25,14 +25,10 @@ Authentication note:
 - Solution: Use fresh usernames OR clear auth table: mysql -u docker -pchangeme freeciv_web -e 'DELETE FROM auth;'
 """
 
-import sys
 import argparse
 import subprocess
 import random
 from pathlib import Path
-
-# Add src to path for world report imports
-sys.path.insert(0, str(Path(__file__).parent / 'src'))
 
 from freeciv_world.configs import fc_args
 from freeciv_world.agents import NoOpAgent

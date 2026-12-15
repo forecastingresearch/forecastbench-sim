@@ -22,7 +22,6 @@ from selenium.webdriver.common.by import By
 import numpy as np
 from freeciv_world.freeciv.utils.freeciv_logging import fc_logger
 from freeciv_world.configs import fc_web_args, fc_args
-from selenium.webdriver.chrome.options import Options
 from PIL import Image
 import io
 

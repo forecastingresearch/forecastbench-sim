@@ -20,7 +20,6 @@ from BitVector import BitVector
 from freeciv_world.freeciv.utils.base_state import PlainState
 from freeciv_world.freeciv.utils.utility import byte_to_bit_array
 from freeciv_world.freeciv.game.ruleset import RulesetCtrl
-from freeciv_world.configs import fc_args
 
 
 class MapState(PlainState):

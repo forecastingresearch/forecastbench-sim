@@ -54,9 +54,6 @@ _parser.add_argument("--fork-name", type=str, default=None)
 _parser.add_argument("--recording-dir", type=str, default=None)
 _pre_args, _ = _parser.parse_known_args()
 
-# Add src to path
-sys.path.insert(0, str(Path(__file__).parent.parent / 'src'))
-
 # Now import freeciv_world (this will parse its own config args)
 from freeciv_world.forking import ForkManager
 from fbsim_core.local import data_dir

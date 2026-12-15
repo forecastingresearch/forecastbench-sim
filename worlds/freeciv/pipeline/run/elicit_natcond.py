@@ -12,7 +12,7 @@ request's provider block differs: it comes from models.csv through elicit.build_
 the Micropolis registry.  Per model: 355 turn-1 calls (276 bank questions and 124 extra value questions used
 only by cells), 400 turn-2 calls, 99 no-news calls.  Turn-1 rows carry arm "t1nc" (see score.py).
 """
-import argparse, collections, json, os, re, sys, threading, time
+import argparse, json, os, re, sys, threading, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 

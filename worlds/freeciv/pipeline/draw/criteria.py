@@ -7,7 +7,7 @@ what counts — and nothing that teaches game mechanics a model is expected to k
 --no-barbarians (worlds played with barbarians DISABLED) drops the barbarian clauses of the capture and loss rules.
 --run NAME or FBSIM_RUN: folders default to the run's sets/draw/ and bank/, turns come from its run.env, and
 FBSIM_BARBARIANS=DISABLED there implies --no-barbarians."""
-import json, os, sys, pickle, re
+import json, os, sys, pickle
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import runcfg
 RUN = runcfg.pop_run()

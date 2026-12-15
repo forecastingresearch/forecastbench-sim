@@ -9,8 +9,6 @@ import csv
 import json
 import lzma
 import re
-import tempfile
-import subprocess
 from pathlib import Path
 from typing import Optional
 

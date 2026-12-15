@@ -1,5 +1,4 @@
 import importlib
-import os
 from freeciv_world.configs import fc_args, fc_web_args
 from enum import Enum, unique
 

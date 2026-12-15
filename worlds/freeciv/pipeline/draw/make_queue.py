@@ -4,7 +4,7 @@ Writes one task file per (anchor, rng) as a<anchor>-rng<rng> containing "<anchor
 proportionally to vCPU with anchors interleaved (so every pod carries every anchor). Prints the plan.
 --run NAME (or FBSIM_RUN): --rng defaults to the run's FBSIM_RNG and --out to the run's fleet_state/queue, where
 launch_workers.sh reads it."""
-import argparse, os, random, shutil, sys
+import argparse, os, shutil, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import runcfg
 RUN = runcfg.pop_run()

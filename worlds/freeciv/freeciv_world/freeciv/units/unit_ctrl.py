@@ -13,7 +13,6 @@
 # You should have received a copy of the GNU General Public License along
 # with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-from BitVector.BitVector import BitVector
 
 from freeciv_world.freeciv.connectivity.civ_connection import CivConnection
 from freeciv_world.freeciv.game.options_ctrl import OptionCtrl
@@ -26,9 +25,9 @@ from freeciv_world.freeciv.players.player_ctrl import PlayerCtrl
 from freeciv_world.freeciv.utils.base_controller import CivPropController
 from freeciv_world.freeciv.units.spacerace import SpaceCtrl
 from freeciv_world.freeciv.units.action_dialog import action_prob_possible
-from freeciv_world.freeciv.utils.fc_types import O_FOOD, O_SHIELD, O_GOLD, ACTION_SPY_INCITE_CITY, ACTION_SPY_INCITE_CITY_ESC, \
+from freeciv_world.freeciv.utils.fc_types import ACTION_SPY_INCITE_CITY, ACTION_SPY_INCITE_CITY_ESC, \
     ACTION_UPGRADE_UNIT, ACTION_COUNT, ACTION_SPY_BRIBE_UNIT, ACT_DEC_ACTIVE, ACT_DEC_NOTHING, \
-    ACT_DEC_PASSIVE, packet_unit_get_actions, packet_unit_sscs_set, \
+    ACT_DEC_PASSIVE, packet_unit_sscs_set, \
     USSDT_UNQUEUE, USSDT_QUEUE, ACTION_FOUND_CITY
 
 from freeciv_world.freeciv.game.game_ctrl import IDENTITY_NUMBER_ZERO

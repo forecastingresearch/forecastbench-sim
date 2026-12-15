@@ -48,14 +48,11 @@ Example usage (single fork per process):
     result = manager.run_fork(baseline, end_turn=100)
 """
 
-import shutil
 import subprocess
 import tempfile
 import time
-import os
 import random
-import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -67,7 +64,6 @@ from freeciv_world.forking.savegame_modifier import SavegameModifier
 from freeciv_world.freeciv.utils.port_utils import Ports
 from freeciv_world.world_reports.utils.savegame_parser import (
     download_all_savegames_from_docker,
-    decompress_savegame_content,
 )
 
 

@@ -4,7 +4,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
 from matplotlib.colors import ListedColormap
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Tuple
 from io import BytesIO
 import base64
 

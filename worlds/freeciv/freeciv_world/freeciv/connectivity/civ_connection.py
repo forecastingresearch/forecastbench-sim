@@ -15,7 +15,6 @@
 
 import json
 import websocket
-import urllib
 from math import ceil
 from time import sleep
 from overrides import override

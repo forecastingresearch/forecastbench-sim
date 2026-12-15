@@ -12,7 +12,7 @@ Horizons are the run's (the paper's 90..210 above). --run NAME or FBSIM_RUN: fol
 sets/draw/, and FBSIM_NATCOND=0 in its run.env implies --no-natcond.
 --binary-only writes bank, tails and mirrors only; --no-natcond adds continuous but skips natcond.
 Truth for everything = all replays. Effect sizes for natcond are reported after the draw, never used for it."""
-import os, sys, json, pickle, random, collections, numpy as np
+import os, sys, json, pickle, random, collections
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import runcfg
 RUN = runcfg.pop_run()
