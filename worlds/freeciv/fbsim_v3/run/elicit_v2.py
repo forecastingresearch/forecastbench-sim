@@ -9,7 +9,7 @@ grouped turn-2 code below is kept for a fully batched variant (--sets ...,natcon
                              [--sets bank,tails,mirrors,continuous,natcond] [--per-prompt 50] [--t2 grouped|percell]
                              [--workers W] [--limit-batches N] [--smoke] [--dry-run]
 
-What changed from elicit_v1.py (one question per prompt): questions that share a world and an answer kind share
+What changed from the run-1 elicitation (one question per prompt): questions that share a world and an answer kind share
 one prompt, up to --per-prompt of them, following Fabio's Micropolis batching:
   * grouping key = (world, kind): every binary question of a world (bank, tails, mirrors and the natural-
     conditional extra questions) forms one group; the continuous questions of a world form another;

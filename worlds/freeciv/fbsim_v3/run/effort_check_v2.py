@@ -2,7 +2,7 @@
 """effort_check_v2.py --out DIR [--models a,b] [--dry-run] [--smoke] [--workers N]
 
 The reasoning-effort check of Appendix D repeated on the grouped prompts (Jaeho, 20 September 2026): the same 200 bank
-questions as the check of 9 September (elicit_v1's stratified sample, `--sample bank=200`, seed 11), asked in grouped
+questions as the check of 9 September (the run-1 elicitation's stratified sample, `--sample bank=200`, seed 11), asked in grouped
 prompts of the run-2 kind (one game per prompt, horizon-major order, at most 50 questions, the run-2 wording and answer
 block, each prompt sent once) to the same seven models at the next reasoning level: effort medium where the provider
 exposes a level, a 2,048-token budget for the budget models (LiteLLM's mapping, as in the check of 9 September).

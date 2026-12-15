@@ -9,7 +9,7 @@ hashes and changes are in `PROVENANCE.json`.
 |---|---|
 | `fleet/` | RunPod scripts for the replay fleet; `make_bundle.sh` assembles what `bringup.sh` sends to each pod |
 | `draw/` | corpus consolidation, candidate pools (`bank_v1.py`), the structural draw (`draw_v1.py`), resolution criteria, natural conditionals, report regeneration, QC |
-| `run/` | elicitation (`elicit_v1.py` one question per prompt, `elicit_v2.py` batched, `elicit_natcond_v1.py`, `effort_check_v2.py`), scoring (`score_v1.py`, `score_v2.py`, `score_selftest.py`), row rebuild and reparse, selection fractions |
+| `run/` | elicitation (`elicit_v2.py` batched, `elicit_natcond_v1.py`, `elicit_intcond_v1.py`, `effort_check_v2.py`), scoring (`score_v2.py`, `score_intcond_v1.py`), row rebuild |
 | `runcfg.py` | a run's configuration (`run.env`) for the Python scripts |
 
 ## Runs

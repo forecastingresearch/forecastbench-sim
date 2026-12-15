@@ -4,7 +4,7 @@
 # coverage required, and publish data + ALL per-turn saves under
 # ${FBSIM_OUT_DIR}/forks/<FORK_NAME>/.
 #
-# Publish contract (same spirit as mine_one_world.sh):
+# Publish contract:
 #   - run_fork.py exit code gated and wrapped in timeout(1800s); a timeout
 #     is a failure (median rollout 6 min, max observed 18)
 #   - serialization runs with FBSIM_REQUIRE_SAVEGAME_COVERAGE=1

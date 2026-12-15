@@ -6,7 +6,7 @@
 
 Run 2 keeps the natural conditionals unbatched: one question per prompt at turn 1, the uniform reveal sentence
 and the question again at turn 2, and the no-news control on 100 cells.  The prompt texts, message structure,
-parsing and row format are those of elicit_v1.py (run of 9 September), copied verbatim, so the rows for a
+parsing and row format are those of the run-1 elicitation (run of 9 September), copied verbatim, so the rows for a
 re-pinned model are comparable with the run-1 rows reused for the other 22 (rebuild_natcond_rows.py).  Only the
 request's provider block differs: it comes from models_v2.csv through elicit_v2.build_body, so the pins match
 the Micropolis registry.  Per model: 355 turn-1 calls (276 bank questions and 124 extra value questions used
@@ -19,7 +19,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from elicit_v2 import RUN, DATA, REPORTS, SETS, FIRST_PARTY, with_civs, call, load_models, spent, runcfg  # noqa: E402
 
-# ---- run-1 texts, verbatim (elicit_v1.py v1.8) ----
+# ---- run-1 texts, verbatim (the run-1 elicitation, v1.8) ----
 BASE_PREFIX = """You will be asked a binary forecasting question about a simulation in progress. Your task is to estimate the probability that the event described in the question occurs. Please provide your reasoning before stating your final probability.
 
 Question Background: This is a partial report on a FreeCiv game simulation in progress, observed at turn 60. Five AI civilizations are competing.

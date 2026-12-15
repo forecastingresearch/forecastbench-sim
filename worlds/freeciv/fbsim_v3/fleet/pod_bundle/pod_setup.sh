@@ -136,6 +136,5 @@ assert hasattr(SavegameModifier, 'clear_rng_state')
 print('bundle smoke OK')
 PY
 test -f "${BUNDLE_DIR}/bench/world_publish_gate.py"
-test -f "${BUNDLE_DIR}/bench/pilot_gates.py"
 
 echo "pod_setup complete. 'source ${ENV_FILE}' in every session."
