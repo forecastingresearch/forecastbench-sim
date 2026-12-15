@@ -59,10 +59,36 @@ in `RUNBOOK.md`.
 
 Other inputs live outside this folder:
 
-- `FBSIM_FREECIV_DATA`: overrides the elicitation folder (`sets/draw/`, `reports/`, `run/models_v*.csv`), e.g.
-  `forecastbench-sim-paper/production/freeciv` for the paper's question sets, reports and model panels.
+- `FBSIM_FREECIV_DATA`: overrides the elicitation folder. A folder that is not a run folder has the paper data
+  archive's layout (`sets/draw_v1/`, `reports/`, `run/models_v2.csv`), e.g. the archive's
+  `datasets/freeciv-source/worlds/freeciv/fbsim_v3` for the paper's question sets, reports and model panels.
 - `OPENROUTER_API_KEY`, `RUNPOD_API_KEY`: exported, or in the repository's `credentials/.env`; never stored here.
   The fleet's ssh keys are `credentials/freeciv/{runpod_key,archive_key}` (set in `fleet/paths.sh`; see `AGENTS.md`).
 
 Launch scripts, run records and the paper's analysis are in `forecastbench-sim-paper` (`production/freeciv`,
 `src/fbsim_paper/assets/freeciv`). Raw responses and scores are in the private data archive.
+
+## Updating the paper
+
+The paper's FreeCiv results can take new models from this code. `run/paper_check.py` checks that it still
+reproduces them: it rebuilds every archived turn-1 prompt of run 2 and rescores the archived replies, and both must
+match the archive byte for byte (`tests/test_paper_check.py` runs it when `FBSIM_DATA_ROOT` names the archive's
+`data/` folder). Run it after any change to `runcfg.py` or `run/`.
+
+To add a model (`A` is the archive's `datasets/freeciv-source/worlds/freeciv/fbsim_v3`, `OUT` a working folder,
+`models.csv` a copy of `$A/run/models_v2.csv` with the model's row added), from `run/`:
+
+```bash
+export FBSIM_FREECIV_DATA=$A
+uv run python elicit.py --paper --models-file models.csv --models "NAME" --out $OUT/batched          # run 2's design
+uv run python elicit_natcond.py --paper --models-file models.csv --models "NAME" --out $OUT/natcond
+uv run python score.py --paper $A/results/run2b_2026-09-20/batched $OUT/batched \
+    $A/results/run2_2026-09-20/natcond $OUT/natcond --out $OUT/scores_v1 --boot 1000 --seed 0
+uv run python effort_check.py --paper --models-file models.csv --models OPENROUTER_ID --out $OUT/effort  # appendix D
+unset FBSIM_FREECIV_DATA   # or use a fresh shell: the intcond commands below would otherwise read and write the archive
+```
+
+The interventional conditionals need the base run `p5_t60_ic` and its arms (`FBSIM_FREECIV_RUNS` names the folder
+holding them): `elicit_intcond.py --run p5_t60_ic --models "NAME"`, then `score_intcond.py --run p5_t60_ic`. The
+tables and figures are built in `forecastbench-sim-paper` from these outputs.
+
