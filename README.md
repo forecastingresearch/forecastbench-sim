@@ -79,15 +79,12 @@ A world provides these to `fbsim-core` (see `worlds/pandemic/` for a compact exa
 # core (domain-agnostic) tests
 cd packages/fbsim-core && uv run --project .. python -m pytest tests
 
-# FreeCiv world: generate + resolve questions from a recorded game
-uv run python worlds/freeciv/scripts/generate_questions.py \
-    data/freeciv/games/seed1619_data.json --snapshot-turn 60 --summary
+# FreeCiv world tests
+uv run pytest -q worlds/freeciv/tests
 
 # Pandemic world: scaled conditional/unconditional benchmark + chart (cached)
 uv run python -m pandemic_world.scale_eval --eval
 ```
-
-Both worlds resolve through the *same* core resolver and registry — that's the point.
 
 ## Offline cached-forecast interfaces
 

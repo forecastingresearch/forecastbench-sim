@@ -20,7 +20,7 @@ def load_all_questions(
     Load all questions from game folders or a combined questions file.
 
     Supports two formats:
-    1. Combined file: data_dir/questions_all.json (from generate_questions_batch.py)
+    1. Combined file: data_dir/questions_all.json
     2. Per-game directories: data_dir/{game_id}/questions.json
 
     Args:
@@ -40,7 +40,7 @@ def load_all_questions(
     data_dir = Path(data_dir)
     questions = []
 
-    # Check for combined questions file first (from generate_questions_batch.py)
+    # Check for combined questions file first
     combined_file = data_dir / "questions_all.json"
     if combined_file.exists():
         questions = _load_from_combined_file(combined_file, template_filter)
@@ -112,7 +112,7 @@ def _load_from_combined_file(
         if game_id is None:
             if not missing_game_id_warned:
                 print("Warning: questions_all.json is missing game_id in parameters. "
-                      "Re-run generate_questions_batch.py to fix. Using 'unknown' as fallback.")
+                      "Using 'unknown' as fallback.")
                 missing_game_id_warned = True
             game_id = "unknown"
 

@@ -3,7 +3,7 @@
 | Workflow | Location and status | Inputs / effects |
 |---|---|---|
 | Core question resolution and realized-outcome scoring | packages/fbsim-core, retained byte-for-byte | Cached world/question records; original public tests |
-| FreeCiv engine, service CLI, benchmark preparation, mining and provider evaluation | worlds/freeciv, retained byte-for-byte | Live engines/providers or production data; not run by offline tests |
+| FreeCiv engine client and world reports, game and fork runners (scripts/run_world.py, run_fork.py, generate_data_batch.py) and the paper's replay, question-set, elicitation and scoring pipeline (pipeline/) | worlds/freeciv | Live engines/providers or production data; not run by offline tests |
 | Pandemic runners, templates, corpus/probe exporters, null-conditional and scale evaluation | worlds/pandemic, retained byte-for-byte | Live simulations and potentially paid model calls; not an offline smoke path |
 | Historical human-subject survey/generation/power materials | human_subjects, retained in tree and history | Existing research artifacts; not migrated, deleted or newly validated |
 | Documentation deployment | Existing .github/workflows/doc.yml, retained | Existing deployment policy; separate from new test CI |
