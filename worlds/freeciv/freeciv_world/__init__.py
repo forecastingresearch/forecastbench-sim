@@ -20,19 +20,3 @@ register(
     id='freeciv_world/FreecivBase-v0',
     entry_point='freeciv_world.envs:FreecivBaseEnv',
 )
-register(
-    id='freeciv_world/FreecivTensor-v0',
-    entry_point='freeciv_world.envs:FreecivTensorEnv',
-)
-register(
-    id='freeciv_world/FreecivTensorMinitask-v0',
-    entry_point='freeciv_world.envs:FreecivTensorMinitaskEnv',
-)
-register(
-    id='freeciv_world/FreecivLLM-v0',
-    entry_point='freeciv_world.envs:FreecivLLMEnv',
-)
-register(
-    id='freeciv_world/FreecivMinitask-v0',
-    entry_point='freeciv_world.envs:FreecivMinitaskEnv',
-)

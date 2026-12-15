@@ -15,7 +15,6 @@
 #   - May work for simpler operations
 
 from freeciv_world.forking.savegame_modifier import SavegameModifier
-from freeciv_world.forking.event_injector import EventInjector
 from freeciv_world.forking.fork_manager import ForkManager, Fork, ForkResult
 
-__all__ = ['SavegameModifier', 'EventInjector', 'ForkManager', 'Fork', 'ForkResult']
+__all__ = ['SavegameModifier', 'ForkManager', 'Fork', 'ForkResult']
