@@ -8,6 +8,7 @@ from dataclasses import dataclass
 
 from fbsim_live.context import JobContext, dumps, now
 from fbsim_live.ids import entity_id
+from fbsim_live.paper_trunks import paper_trunk_error
 from fbsim_live.registry import job
 from fbsim_live.roundcfg import (
     RoundConfig,
@@ -130,10 +131,13 @@ def compute_ids(cfg: RoundConfig, key: bytes) -> list[Listed]:
 
 
 def preflight(storage: Storage, items: list[Listed], d: str) -> None:
-    """Check every world against the bank and the trunk ledgers before writing anything."""
+    """Check every world against the paper's trunks, the bank and the trunk ledgers before writing anything."""
     errors = []
     for it in items:
         where = f"worlds[{it.entry.order}] ({it.world_id})"
+        err = paper_trunk_error(it.entry.world.trunk_definition())
+        if err:
+            errors.append(f"{where}: {err}")
         existing = _read_json(storage, world_params_path(it.world_id))
         if existing is not None and _without_created(existing[0]) != _without_created(world_params(it, d, "")):
             errors.append(f"{where}: {world_params_path(it.world_id)} already exists"

@@ -101,11 +101,13 @@ needs a Dockerfile in `docker/` and an entry in `admin.IMAGES`.
   `rounds/<D>/manifests/list-worlds.json`. It checks everything before writing: the round config (with each simulator's `report` options,
   template ids and `quality_filter`, and an empty `interventions`), one world per
   trunk in the round (spares included), and that a reused trunk's snapshot turn is after every earlier world's
-  `snapshot_turn + max(horizons)`. Rerunning is safe (after a done run it writes nothing); it refuses to run if
-  `round.json` changed since any earlier run, crashed, failed or successful run. Only Micropolis worlds are
-  supported so far. Trunk seeds must be at least 1,000,000 (smaller ones are guessable, and the report check
-  could not tell them from ordinary numbers), and Micropolis horizons and snapshot turns at least 48 turns (one
-  year: yearly questions need a checkpoint before and after the snapshot).
+  `snapshot_turn + max(horizons)`. It also rejects any world on a trunk the published paper used: those are
+  listed, with where each comes from, in `fbsim_live/paper_trunks.json` (Micropolis, FreeCiv and Starsim; the
+  check applies to each simulator once `fbs` supports it, and the list refuses to load if its fields differ from
+  that simulator's trunk fields). `paper_trunk_error` is the check, for `publish-questions` to reuse. Rerunning is safe (after a done run it writes nothing); it refuses to run if `round.json` changed since any earlier run, crashed, failed or
+  successful run. Only Micropolis worlds are supported so far. Trunk seeds must be at least 1,000,000 (smaller
+  ones are guessable, and the report check could not tell them from ordinary numbers), and Micropolis horizons and
+  snapshot turns at least 48 turns (one year: yearly questions need a checkpoint before and after the snapshot).
 
 - **gen-micropolis** simulates each Micropolis world of a round into its bank folder: the trunk up to the snapshot
   turn, then `n_continuations` continuations from it with seeds derived from the world's definition and keyed with

@@ -283,3 +283,22 @@ def test_upload_round_config(tmp_path):
     run(ctx)
     with pytest.raises(ListWorldsError, match="already started"):
         upload_round_config(storage, D1, data, K)
+
+
+KYOTO_42 = {"city": "kyoto", "disasters": True, "game_level": 0, "trunk_seed": 42}  # a paper trunk
+
+
+def test_list_worlds_rejects_a_paper_trunk(tmp_path, monkeypatch):
+    monkeypatch.setattr(worlds, "MIN_TRUNK_SEED", 1)  # the explicit list must hold without the seed threshold
+    cfg = copy.deepcopy(CONFIG)
+    cfg["worlds"][1].update(KYOTO_42, snapshot_turn=2400)
+    with pytest.raises(ListWorldsError, match=r"worlds\[1\] .*published paper used"):
+        run(setup(tmp_path, cfg))
+    assert not (tmp_path / "bank").exists() and not (tmp_path / "trunks").exists()
+
+
+def test_list_worlds_allows_a_near_miss(tmp_path, monkeypatch):
+    monkeypatch.setattr(worlds, "MIN_TRUNK_SEED", 1)
+    cfg = copy.deepcopy(CONFIG)
+    cfg["worlds"][1].update(KYOTO_42, trunk_seed=43)
+    assert run(setup(tmp_path, cfg))["status"] == "done"
