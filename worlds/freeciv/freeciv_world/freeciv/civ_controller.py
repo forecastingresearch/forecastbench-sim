@@ -40,7 +40,6 @@ from freeciv_world.freeciv.tech.tech_ctrl import TechCtrl
 from freeciv_world.freeciv.utils.fc_events import E_UNDEFINED, E_BAD_COMMAND, E_SCRIPT, E_GAME_END, E_DESTROYED, E_DIPLOMACY, E_SETTING, E_CONNECTION
 from freeciv_world.freeciv.utils.fc_types import packet_nation_select_req, packet_player_phase_done, packet_chat_msg_req
 from freeciv_world.freeciv.utils.utility import clean_html
-from freeciv_world.freeciv.utils.civ_monitor import CivMonitor
 from freeciv_world.freeciv.utils.freeciv_logging import fc_logger
 
 from freeciv_world.freeciv.turn_manager import TurnManager
@@ -141,6 +140,7 @@ class CivController(CivPropController):
 
         # Monitor
         if self.visualize:
+            from freeciv_world.freeciv.utils.civ_monitor import CivMonitor  # needs the screenshots extra (selenium)
             self.monitor = CivMonitor(self.host, self.username, self.client_port,
                                       global_view=fc_args['debug.global_view_screenshot'])
 
