@@ -1,15 +1,16 @@
-"""runcfg.py — one FreeCiv v3 run's configuration, read from data/freeciv/pipeline/runs/<run>/run.env.
+"""runcfg.py — one FreeCiv run's configuration, read from data/freeciv/pipeline/runs/<run>/run.env.
 
-The run is named by `--run NAME` or FBSIM_RUN; with neither, the paper's settings apply (5 players, fork turn 60,
-horizons 90..210). fleet/1_new_run.sh writes run.env; fleet/paths.sh sources the same file.
+The run is named by `--run NAME` or FBSIM_RUN. `--paper` selects the paper's profile instead (PAPER: 5 players,
+fork turn 60, horizons 90..210, no run folder), which is how the paper's results are extended to new models.
+fleet/1_new_run.sh writes run.env; fleet/paths.sh sources the same file.
 """
 import os
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-DEFAULTS = {"FBSIM_N_PLAYERS": "5", "FBSIM_BARBARIANS": "", "FBSIM_FORK_TURN": "60",
-            "FBSIM_HORIZONS": "90,120,150,180,210", "FBSIM_RNG": "5001-6000", "FBSIM_NATCOND": "1", "FBSIM_SEEDS": ""}
+PAPER = {"FBSIM_N_PLAYERS": "5", "FBSIM_BARBARIANS": "", "FBSIM_FORK_TURN": "60",
+         "FBSIM_HORIZONS": "90,120,150,180,210", "FBSIM_RNG": "5001-6000", "FBSIM_NATCOND": "1", "FBSIM_SEEDS": ""}
 
 
 def runs_root() -> Path:
@@ -59,9 +60,12 @@ class Run:
         return f"turn_{self.fork_turn:03d}_report.txt"
 
 
-def load(name=None) -> Run:
-    name = name or os.environ.get("FBSIM_RUN") or None
-    cfg, d = dict(DEFAULTS), None
+def load(name=None, paper=False) -> Run:
+    """A run by name (else FBSIM_RUN), or with paper=True the paper's profile; a run.env fills in over PAPER."""
+    name = None if paper else (name or os.environ.get("FBSIM_RUN") or None)
+    cfg, d = dict(PAPER), None
+    if not name and not paper:
+        raise SystemExit("name a run with --run NAME (or FBSIM_RUN), or pass --paper for the paper's profile")
     if name:
         d = runs_root() / name
         if not (d / "run.env").is_file():
@@ -124,18 +128,24 @@ def models_file(run: Run, data) -> Path:
     return Path(data) / "run" / ("models.csv" if _is_run_folder(run, data) else PAPER_MODELS)
 
 
-def pop_run(argv=sys.argv) -> Run:
-    """Remove `--run NAME` from argv (in place) and load that run, else FBSIM_RUN, else the paper's defaults."""
-    name = None
+def pop_run(argv=None) -> Run:
+    """Remove `--run NAME` or `--paper` from argv (in place) and load that run (else FBSIM_RUN) or the paper's profile."""
+    argv = sys.argv if argv is None else argv
+    name, paper = None, "--paper" in argv
+    if paper:
+        argv.remove("--paper")
     if "--run" in argv:
         i = argv.index("--run")
         name = argv[i + 1]
         del argv[i:i + 2]
-    return load(name)
+    if paper and name:
+        raise SystemExit("--paper and --run exclude each other")
+    return load(name, paper=paper)
 
 
-def positional(run: Run, defaults, argv=sys.argv, usage=""):
+def positional(run: Run, defaults, argv=None, usage=""):
     """The leading positional arguments, each missing one taken from `defaults` (paths inside the run folder)."""
+    argv = sys.argv if argv is None else argv
     pos = []
     for a in argv[1:]:
         if a.startswith("--"):

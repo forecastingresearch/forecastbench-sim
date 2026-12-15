@@ -19,10 +19,12 @@ def module(path, name):
     return result
 
 
-def test_paper_defaults_and_run_reports(tmp_path, monkeypatch):
+def test_paper_profile_and_run_reports(tmp_path, monkeypatch):
     monkeypatch.delenv("FBSIM_RUN", raising=False)
     cfg = module(PIPELINE / "runcfg.py", "test_runcfg")
-    default = cfg.load()
+    with pytest.raises(SystemExit, match="--paper"):
+        cfg.load()
+    default = cfg.pop_run(["x", "--paper"])
     assert (default.n_players, default.fork_turn, default.horizons) == (5, 60, (90, 120, 150, 180, 210))
     assert cfg.background(cfg.PAPER_BACKGROUND, default) == cfg.PAPER_BACKGROUND
     assert cfg.no_news(cfg.PAPER_NO_NEWS, default) == cfg.PAPER_NO_NEWS
@@ -39,7 +41,7 @@ def test_paper_defaults_and_run_reports(tmp_path, monkeypatch):
 
 def test_unparsed_scores_keep_parse_denominator(monkeypatch):
     monkeypatch.delenv("FBSIM_RUN", raising=False)
-    monkeypatch.setattr(sys, "argv", ["score.py"])
+    monkeypatch.setattr(sys, "argv", ["score.py", "--paper"])
     scorer = module(PIPELINE / "run/score.py", "test_run_scorer")
     items = {i: dict(set="bank", qAll=0.2, world="invented", family="invented", T=90) for i in ("a", "b")}
     forecasts = {("model", "a", "t1"): {"value": 0.2}, ("model", "b", "t1"): {"value": None}}

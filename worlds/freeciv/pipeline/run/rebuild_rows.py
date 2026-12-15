@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""rebuild_rows.py BATCHED_DIR — regenerate results.jsonl (and the complete/parse_mode fields of calls.jsonl) for every
-model folder from the stored calls, with the current parse_block of elicit.py.  No API calls.  Rows are a pure function
-of the stored responses, so a parser improvement is applied by re-reading, never by re-asking.  Prints per-model parse counts."""
+"""rebuild_rows.py (--run NAME | --paper) BATCHED_DIR — regenerate results.jsonl (and the complete/parse_mode fields
+of calls.jsonl) for every model folder from the stored calls, with the current parse_block of elicit.py.  No API
+calls.  Rows are a pure function of the stored responses, so a parser improvement is applied by re-reading, never by
+re-asking.  Prints per-model parse counts."""
 import glob, gzip, json, os, sys, collections
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import elicit as e

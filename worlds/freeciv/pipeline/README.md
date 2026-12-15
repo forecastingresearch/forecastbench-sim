@@ -52,8 +52,9 @@ The numbered scripts in `fleet/` run a whole run, one step each. Each takes the 
 from `fleet/` for manual commands. With `FBSIM_FREECIV_RUNS` set, source `$FBSIM_FREECIV_RUNS/<run>/shell.sh` instead:
 `fleet/runs` links only to the default folder. `shell.sh` exports `FBSIM_FREECIV_RUNS`, so the scripts then find the run.
 
-Without a run the Python scripts keep the paper's settings (5 players, turn 60, horizons 90..210) and need explicit
-folders; with them they reproduce the paper's sets, reports and prompts byte for byte. The step-by-step procedure is
+With `--paper` instead of a run, the Python scripts use the paper's profile (5 players, turn 60, horizons 90..210)
+and need explicit folders; `run/paper_check.py` checks that with them they rebuild the paper's turn-1 prompts and
+scores byte for byte (see "Updating the paper"). The step-by-step procedure is
 in `RUNBOOK.md`.
 
 Other inputs live outside this folder:

@@ -2,7 +2,8 @@
 """score.py — scorer for the draw v1 sets (one rule per set, no per-family special cases), as run 2 used it
 (2026-09-19): turn-1 natural-conditional rows (arm t1nc) take precedence as p1 and stand in for a missing t1 row.
 
-  uv run python score.py RESULTS_DIR [RESULTS_DIR ...] --out DIR [--boot 1000] [--seed 0] [--impute-binary none|P]
+  uv run python score.py (--run NAME | --paper) RESULTS_DIR [RESULTS_DIR ...] --out DIR [--boot 1000] [--seed 0]
+                        [--impute-binary none|P]
 
 Reads every results.jsonl under the given dirs (rows from elicit.py and elicit_natcond.py; the last row per
 (model, item, arm) wins),
@@ -30,7 +31,7 @@ Rules
                                          gain = stay - excess_t2; nonews: excess_nonews = (p_nn - p)^2, drift = p_nn - p1;
                                          single: excess_single = (p_s - p_given)^2.  move = p2 - p1 vs target = p_given - p.
 Missing / unparsed answers: binary answers are left out of the scores with a run (`--impute-binary none`, the default), and
-scored as p = 0.5 without one (the paper's rule; `--impute-binary P` sets it); continuous and natcond rows are always left
+scored as p = 0.5 with `--paper` (the paper's rule; `--impute-binary P` sets it); continuous and natcond rows are always left
 out. Every question asked keeps its row, so the parse rate is reported alongside every aggregate.
 """
 import argparse, csv, glob, json, math, os, sys, collections

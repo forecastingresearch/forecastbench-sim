@@ -316,8 +316,8 @@ source runs/p2_t60/shell.sh
 ./rp.sh list | ./rp.sh ssh POD [CMD] | ./rp.sh delete POD
 ```
 
-The Python scripts accept `--run <run>` (or use `FBSIM_RUN`) and default every folder to the run's. Without a run they
-keep the paper's settings and rules (5 players, turn 60, horizons 90..210, the paper's bank draw, unparsed binary
+The Python scripts accept `--run <run>` (or use `FBSIM_RUN`) and default every folder to the run's. With `--paper` instead they
+use the paper's profile and rules (5 players, turn 60, horizons 90..210, the paper's bank draw, unparsed binary
 answers scored as 0.5) and take explicit folders. Their outputs then match the code before run folders byte for byte
 (checked October 28 and 30, 2026).
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""effort_check.py --out DIR [--models a,b] [--dry-run] [--smoke] [--workers N]
+"""effort_check.py (--run NAME | --paper) --out DIR [--models a,b] [--dry-run] [--smoke] [--workers N]
 
 The reasoning-effort check of Appendix D repeated on the grouped prompts (Jaeho, 20 September 2026): the same 200 bank
 questions as the check of 9 September (the run-1 elicitation's stratified sample, `--sample bank=200`, seed 11), asked in grouped
