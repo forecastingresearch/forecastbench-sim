@@ -1,4 +1,4 @@
-"""Tests for the fork-turn interventions: SavegameModifier edits and fbsim_v3/fleet/derive_do.py, on a synthetic save."""
+"""Tests for the fork-turn interventions: SavegameModifier edits and pipeline/fleet/derive_do.py, on a synthetic save."""
 import json
 import subprocess
 import sys
@@ -84,7 +84,7 @@ def test_add_gold(tmp_path):
 
 
 def derive(save, *args):
-    return subprocess.run([sys.executable, str(HERE.parent / 'fbsim_v3' / 'fleet' / 'derive_do.py'), str(save), '4', *args],
+    return subprocess.run([sys.executable, str(HERE.parent / 'pipeline' / 'fleet' / 'derive_do.py'), str(save), '4', *args],
                           capture_output=True, text=True, check=False)
 
 

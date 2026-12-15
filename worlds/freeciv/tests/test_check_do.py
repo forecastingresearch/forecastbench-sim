@@ -1,10 +1,10 @@
-"""Tests for fbsim_v3/draw/check_do.py: the fork-turn edit check."""
+"""Tests for pipeline/draw/check_do.py: the fork-turn edit check."""
 import sys
 from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'fbsim_v3' / 'draw'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'pipeline' / 'draw'))
 import check_do
 
 GOV = {'Despotism': 1, 'Monarchy': 3}

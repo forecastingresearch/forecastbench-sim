@@ -79,7 +79,7 @@
       "source_path": "src/fbsim_benchmark/scoring/freeciv.py",
       "destination_path": "src/fbsim_benchmark/scoring/freeciv.py",
       "packaging_source_sha256": "66c3cbaaa3921cadbc6c32d72bfb24a9bb4e30792db51a1cbd02e27538cc3942",
-      "sha256": "66c3cbaaa3921cadbc6c32d72bfb24a9bb4e30792db51a1cbd02e27538cc3942"
+      "sha256": "ed1f8eddfbd66aae41a07eec532e5424f825a806174024e8ee86315c2dcfafe2"
     },
     {
       "source_path": "src/fbsim_benchmark/scoring/micropolis.py",

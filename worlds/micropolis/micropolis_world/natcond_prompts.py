@@ -1,4 +1,4 @@
-"""Prompts for the natural-conditional cells, after FreeCiv's elicit_natcond_v1.py.
+"""Prompts for the natural-conditional cells, after FreeCiv's pipeline/run/elicit_natcond.py.
 
 Turn 1 asks question A alone (one question per prompt). Turn 2 continues that
 conversation (turn-1 prompt, the model's own reply, then one message): fact B as

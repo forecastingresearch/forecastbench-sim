@@ -1,4 +1,4 @@
-"""Natural-conditional draw from ground-truth replays, after FreeCiv's draw_v1.py.
+"""Natural-conditional draw from ground-truth replays, after FreeCiv's pipeline/draw/draw.py.
 
 A cell pairs question A (resolving at snapshot S + horizon_A) with a revealed
 fact B (question B at S + horizon_B, horizon_B < horizon_A) in the same city;

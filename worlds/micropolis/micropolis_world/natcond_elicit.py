@@ -1,4 +1,4 @@
-"""Elicitation for the natural-conditional prompts, after FreeCiv's elicit_natcond_v1.py.
+"""Elicitation for the natural-conditional prompts, after FreeCiv's pipeline/run/elicit_natcond.py.
 
 Turn 1 for every question A, then turn 2 for every cell, continuing the
 conversation with that model's own turn-1 reply. One results.jsonl row per
