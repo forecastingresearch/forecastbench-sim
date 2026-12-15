@@ -26,6 +26,7 @@ from typing import Any
 import json5
 
 from . import messages as msg
+from .city_sim import is_city_file
 from . import module_globals as g
 
 # The installed synthetic default travels with the wheel. User configs may
@@ -335,18 +336,26 @@ class Config:
             )
         return value
 
-    def get_cities(self, override: list[str] | None = None) -> list[str]:
+    def get_cities(
+        self, override: list[str] | None = None, allow_files: bool = False
+    ) -> list[str]:
         """The 'cities' list, or override when one was passed on the command line.
 
         Either way the names are validated against the known Micropolis cities,
         so a typo on the command line fails the same way one in a config does.
+        With `allow_files`, a path ending in .cty (any case) is also accepted.
         """
         if override is not None:
             cities, source = override, "--cities"
         else:
             cities = self.get_str_list("cities")
             source = f"parameter 'cities' in {self.path}"
-        unknown = [c for c in cities if c not in g.CITY_CHOICES]
+        unknown = [
+            c
+            for c in cities
+            if c not in g.CITY_CHOICES
+            and not (allow_files and is_city_file(c))
+        ]
         if unknown:
             raise ConfigError(
                 f"{source} names unknown "
@@ -509,7 +518,8 @@ def add_config_args(
         metavar="CITY",
         default=None,
         help="City names to run, overriding the config's 'cities' list. "
-        f"One or more of: {', '.join(g.CITY_CHOICES)}",
+        f"One or more of: {', '.join(g.CITY_CHOICES)}; run_sim.py also takes "
+        "paths to .cty files",
     )
     ap.add_argument(
         "--disasters",
@@ -586,14 +596,15 @@ def scenarios_from(
     cfg: Config,
     cities: list[str] | None = None,
     disasters: list[bool] | None = None,
+    allow_city_files: bool = False,
 ) -> list[tuple[str, bool]]:
     """The (city, disasters) pairs a run covers: cities x disasters.
 
     `cities` and `disasters` override the config's lists, for a --cities or
-    --disasters on the command line.
+    --disasters on the command line; `allow_city_files` also accepts .cty paths.
     """
     return [
         (city, dis)
-        for city in cfg.get_cities(cities)
+        for city in cfg.get_cities(cities, allow_files=allow_city_files)
         for dis in cfg.get_disasters(disasters)
     ]

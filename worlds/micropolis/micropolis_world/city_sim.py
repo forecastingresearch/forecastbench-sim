@@ -34,6 +34,16 @@ def check_action(action: str) -> str:
     return action
 
 
+def is_city_file(city: str) -> bool:
+    """Whether `city` is a path to a .cty file rather than a builtin city's name."""
+    return city.lower().endswith(".cty")
+
+
+def city_name_of(city: str) -> str:
+    """A builtin city's name, or a city file's name without .cty (as run_sim.js names it)."""
+    return Path(city).name[: -len(".cty")] if is_city_file(city) else city
+
+
 def _load_jsonl(file_path: Path) -> list[dict]:
     """Load a JSONL file and return a list of dicts."""
     with open(file_path, "r") as f:
@@ -50,8 +60,17 @@ class CitySimulation:
         disasters: bool = False,
         interventions: Sequence[tuple[int, str]] = (),
     ):
-        """`interventions`: (turn, action) pairs for run_sim.js --at TURN:ACTION."""
-        self.city_name = city_name
+        """`city_name`: a builtin city, or a path ending in .cty (named by its file name).
+
+        `interventions`: (turn, action) pairs for run_sim.js --at TURN:ACTION.
+        """
+        # run_sim.js runs in the engine's directory, so a city file is passed as an absolute path.
+        self.city_arg = (
+            str(Path(city_name).expanduser().resolve())
+            if is_city_file(city_name)
+            else city_name
+        )
+        self.city_name = city_name_of(city_name)
         self.seed = seed
         self.disasters = disasters
         self.interventions = sorted((int(t), check_action(a)) for t, a in interventions)
@@ -78,7 +97,7 @@ class CitySimulation:
         """Run the simulation for a given number of turns."""
         args = [
             "--city",
-            self.city_name,
+            self.city_arg,
             "--seed",
             str(self.seed),
             "--turns",

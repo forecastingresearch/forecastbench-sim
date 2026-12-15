@@ -3,7 +3,8 @@
 /**
  * Standalone headless simulation runner.
  *
- * Loads one of the cities packaged inside the WASM engine, ticks it forward
+ * Loads one of the cities packaged inside the WASM engine (or, when --city
+ * ends in .cty, a city file from disk), ticks it forward
  * a fixed number of times, and records per-tick city stats as JSONL. Every
  * engine callback (messages, budget/date/fund updates, tool results,
  * disasters, etc.) is also logged as JSONL to a companion .log file next to
@@ -17,9 +18,11 @@
  *
  * Usage:
  *   pnpm run run-sim --city haight --ticks 200
+ *   pnpm run run-sim --city path/to/mycity.cty --turns 480
  *   pnpm run run-sim --help   # lists all builtin city choices
  *
- * Output goes to <output-base-dir>/<city>/log-seed<seed>[-nodisasters].jsonl,
+ * Output goes to <output-base-dir>/<city>/log-seed<seed>[-nodisasters].jsonl
+ * (<city> is the file name without .cty for a city file),
  * with the event log next to it as events-seed<seed>[-nodisasters].jsonl.
  *
  * --at TURN:ACTION (repeatable) triggers a disaster or demolishes buildings
@@ -47,6 +50,7 @@ import {
 	parseInterventions
 } from './lib/interventions.js';
 import { GAME_LEVELS, applyGameLevel } from './lib/gameLevel.js';
+import { checkCity, cityLoadPath, cityName as cityNameOf, isCityFile } from './lib/cityFile.js';
 
 // Events that fire every tick (or nearly so) and rarely carry information
 // useful for offline analysis. Skipped unless --verbose-log is passed.
@@ -101,10 +105,10 @@ const argv = yargs(hideBin(process.argv))
 	.option('city', {
 		alias: 'c',
 		type: 'string',
-		choices: BUILTIN_CITIES,
 		default: 'haight',
-		describe: 'Builtin city to load.'
+		describe: `Builtin city (${BUILTIN_CITIES.join(', ')}), or a path to a .cty file (27,120 or 51,120 bytes), any argument ending in .cty; a file's name without .cty is the city's name.`
 	})
+	.check((a) => checkCity(a.city, BUILTIN_CITIES))
 	.option('ticks', {
 		alias: 't',
 		type: 'number',
@@ -167,6 +171,7 @@ const argv = yargs(hideBin(process.argv))
 	.example('$0 --city haight --turns 200 --at 96:demolishPowerPlants', 'Demolish every power plant after turn 96')
 	.example('$0 --city haight --ticks 500', 'Run haight for 500 ticks')
 	.example('$0 --city haight --turns 500', 'Run haight for 500 turns (8000 ticks), logging exactly 500 rows')
+	.example('$0 --city mycity.cty --turns 480', 'Run mycity.cty from disk for 480 turns')
 	.help()
 	.alias('help', 'h')
 	.strict()
@@ -176,6 +181,7 @@ const argv = yargs(hideBin(process.argv))
 // phaseCycle) — so --turns N logs exactly N rows without --log-every-tick.
 const TICKS_PER_TURN = 16;
 const totalTicks = argv.turns !== undefined ? argv.turns * TICKS_PER_TURN : argv.ticks ?? 100;
+const cityName = cityNameOf(argv.city);
 
 // Unwraps embind enum-style values ({value: N}) down to a plain number;
 // passes plain numbers/strings/booleans through untouched.
@@ -412,8 +418,8 @@ function outputPathsFor(outputBaseDir, city, seed, disastersEnabled, interventio
 }
 
 async function main() {
-	const cityPath = `/cities/${argv.city}.cty`;
 	const engine = await loadMicropolisMainModule();
+	const cityPath = cityLoadPath(engine, argv.city);
 	const micropolis = new engine.Micropolis();
 
 	let interventions;
@@ -424,7 +430,7 @@ async function main() {
 		process.exitCode = 1;
 		return;
 	}
-	const { dir, statsPath, logPath } = outputPathsFor(argv.outputBaseDir, argv.city, argv.seed, argv.disasters, interventions, argv.gameLevel);
+	const { dir, statsPath, logPath } = outputPathsFor(argv.outputBaseDir, cityName, argv.seed, argv.disasters, interventions, argv.gameLevel);
 	fs.mkdirSync(dir, { recursive: true });
 
 	const logStream = fs.createWriteStream(logPath, { flags: 'w' });
@@ -455,14 +461,14 @@ async function main() {
 
 	const loaded = micropolis.loadCity(cityPath);
 	if (!loaded) {
-		console.error(`Failed to load builtin city "${argv.city}" (${cityPath})`);
+		console.error(`Failed to load city "${cityName}" (${isCityFile(argv.city) ? argv.city : cityPath})`);
 		micropolis.delete();
 		process.exitCode = 1;
 		return;
 	}
 	if (argv.gameLevel !== undefined) applyGameLevel(engine, micropolis, argv.gameLevel);
 
-	console.log(`Loaded ${argv.city} — running ${totalTicks} ticks, writing stats to ${statsPath} and events to ${logPath}`);
+	console.log(`Loaded ${cityName} — running ${totalTicks} ticks, writing stats to ${statsPath} and events to ${logPath}`);
 	if (!argv.logEveryTick) {
 		console.log('Logging one row per cityTime value (pass --log-every-tick to log every tick instead).');
 	}
