@@ -1,7 +1,7 @@
 # paths.sh — sourced by the fleet scripts once HERE is set: the run (FBSIM_RUN), its configuration and state, and the
 # keys (all outside the checkout, through the repository's data/ and credentials/ symlinks; see scripts/setup_worktree.sh).
 REPO="$(cd "$HERE/../../../.." && pwd)"
-RUNS="$REPO/data/freeciv/fbsim_v3/runs"            # one folder per run; 1_new_run.sh creates them
+RUNS="${FBSIM_FREECIV_RUNS:-$REPO/data/freeciv/fbsim_v3/runs}"   # one folder per run; 1_new_run.sh creates them
 [ -n "${FBSIM_RUN:-}" ] || { echo "set FBSIM_RUN to a run in $RUNS (create one with fleet/1_new_run.sh)" >&2; exit 2; }
 RUNDIR="$RUNS/$FBSIM_RUN"
 [ -f "$RUNDIR/run.env" ] || { echo "no $RUNDIR/run.env (create the run with fleet/1_new_run.sh $FBSIM_RUN ...)" >&2; exit 2; }

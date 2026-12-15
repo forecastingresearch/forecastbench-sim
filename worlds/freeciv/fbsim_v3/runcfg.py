@@ -13,7 +13,9 @@ DEFAULTS = {"FBSIM_N_PLAYERS": "5", "FBSIM_BARBARIANS": "", "FBSIM_FORK_TURN": "
 
 
 def runs_root() -> Path:
-    """<repo>/data/freeciv/fbsim_v3/runs, located from this file as fleet/paths.sh does (no fbsim_core needed)."""
+    """FBSIM_FREECIV_RUNS, else <repo>/data/freeciv/fbsim_v3/runs, located from this file as fleet/paths.sh does."""
+    if os.environ.get("FBSIM_FREECIV_RUNS"):
+        return Path(os.environ["FBSIM_FREECIV_RUNS"])
     return Path(__file__).resolve().parents[3] / "data" / "freeciv" / "fbsim_v3" / "runs"
 
 

@@ -18,7 +18,7 @@
 # that turn's offsets unless --horizons is given. fleet/derive_do.py derives --do specs from the fork-turn save.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; REPO="$(cd "$HERE/../../../.." && pwd)"
-RUNS="$REPO/data/freeciv/fbsim_v3/runs"
+RUNS="${FBSIM_FREECIV_RUNS:-$REPO/data/freeciv/fbsim_v3/runs}"
 RUN="${1:?usage: 1_new_run.sh RUN --seeds LO-HI [options]}"; shift
 [[ "$RUN" =~ ^[A-Za-z0-9_-]+$ ]] || { echo "run name: letters, digits, _ and - only" >&2; exit 2; }
 NP=5 BARB="" FORK=60 HZ="" RNG=5001-6000 NC="" SEEDS="" FORCE=0
