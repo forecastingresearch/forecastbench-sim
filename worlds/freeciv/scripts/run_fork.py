@@ -290,6 +290,10 @@ def main():
                     for pid, val in sorted(values.items()):
                         print(f"  {fork_name} / Player {pid}: {val}")
 
+    failed = [name for name, result in results.items() if not result.success]
+    if failed:
+        print(f"\nfailed forks: {', '.join(failed)}", file=sys.stderr)
+        return 1
     return 0
 
 
