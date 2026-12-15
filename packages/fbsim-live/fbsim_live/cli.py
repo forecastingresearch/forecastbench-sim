@@ -3,6 +3,7 @@
   fbs --env local list-worlds --round 2027-02-14
   fbs --env dev --cloud list-worlds --round 2027-02-14
   fbs --env dev deploy                  # build missing images, then (re)deploy the Cloud Run jobs
+  fbs --env dev status --round 2027-02-14
 
 Writing to prod from here asks you to type "prod" first (or pass --yes-prod in scripts).
 """
@@ -24,7 +25,7 @@ from fbsim_live.envs import (
 from fbsim_live.registry import Job, load_jobs
 from fbsim_live.runners import run_here, submit
 
-ADMIN_COMMANDS = ("deploy", "cleanup-images", "clear-buckets")
+ADMIN_COMMANDS = ("deploy", "cleanup-images", "clear-buckets", "status", "setup-alerts")
 
 
 def _global_args(ap: argparse.ArgumentParser) -> None:
@@ -70,6 +71,11 @@ def build_parser(jobs) -> argparse.ArgumentParser:
     p.add_argument("--yes", action="store_true", help="skip the typed confirmation")
     p = sub.add_parser("clear-buckets", help="delete every object in the buckets (local and dev only)")
     p.add_argument("--yes", action="store_true", help="skip the typed confirmation")
+    p = sub.add_parser("status", help="list a round's worlds with the status of their bank folders")
+    p.add_argument("--round", required=True, metavar="D", help="round label (YYYY-MM-DD)")
+    p.add_argument("--problems", action="store_true", help="only the worlds that are not done")
+    p = sub.add_parser("setup-alerts", help="email an address whenever a job logs a failure or a task dies")
+    p.add_argument("--email", help="where the alerts go (default: the environment's alert_email)")
     return ap
 
 
@@ -103,6 +109,13 @@ def main(argv: list[str] | None = None) -> None:
                 admin.deploy(jobs, env, args.jobs, args.dry_run, args.yes_prod)
             elif args.command == "cleanup-images":
                 admin.cleanup_images(env, args.dry_run, args.yes)
+            elif args.command == "status":
+                from fbsim_live.context import make_context
+                from fbsim_live.status import print_round_status
+
+                print_round_status(make_context("status", env, args.local_root), args.round, args.problems)
+            elif args.command == "setup-alerts":
+                admin.setup_alerts(env, args.email or env.extra.get("alert_email"), args.dry_run)
             else:
                 admin.clear_buckets(env, args.local_root, args.dry_run, args.yes)
             return

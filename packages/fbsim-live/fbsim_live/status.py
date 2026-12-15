@@ -1,0 +1,39 @@
+"""The state of a round's worlds, from their bank manifests."""
+
+import json
+
+from fbsim_live.context import JobContext
+from fbsim_live.envs import EnvError
+from fbsim_live.jobs.list_worlds import bank_path, world_ids_path, world_params_path
+
+
+def round_status(ctx: JobContext, d: str) -> list[dict]:
+    """One row per world of the round, in world_ids.jsonl order; status "not generated" without a manifest."""
+    got = ctx.private.read(world_ids_path(d))
+    if got is None:
+        raise EnvError(f"{ctx.private.root}/{world_ids_path(d)} does not exist: run list-worlds first")
+    rows = []
+    for wid in (json.loads(line) for line in got[0].decode().splitlines() if line.strip()):
+        params = ctx.private.read(world_params_path(wid))
+        params = json.loads(params[0]) if params else {}
+        manifest = ctx.private.read(bank_path(wid, "manifest.json"))
+        manifest = json.loads(manifest[0]) if manifest else {}
+        rows.append({"world_id": wid, "source": params.get("source"), "role": params.get("role"),
+                     "status": manifest.get("status", "not generated"), "failure": manifest.get("failure"),
+                     "finished": manifest.get("finished")})
+    return rows
+
+
+def print_round_status(ctx: JobContext, d: str, problems_only: bool = False) -> list[dict]:
+    """Print the round's worlds (with problems_only, those not done); returns every row."""
+    rows = round_status(ctx, d)
+    counts: dict[str, int] = {}
+    for r in rows:
+        counts[r["status"]] = counts.get(r["status"], 0) + 1
+    print(f"round {d}: {len(rows)} worlds: " + ", ".join(f"{n} {s}" for s, n in sorted(counts.items())))
+    for r in rows:
+        if problems_only and r["status"] == "done":
+            continue
+        line = f"  {r['world_id']}  {r['source'] or '?':<10} {r['role'] or '?':<7} {r['status']}"
+        print(line + (f": {r['failure']}" if r["failure"] else ""))
+    return rows

@@ -129,6 +129,50 @@ def test_failed_continuations_are_counted_one_by_one(monkeypatch, failed, status
     assert arm["n"] == len(ok) and [f["index"] for f in arm["failed"]] == sorted(failed)
 
 
+def test_seeds_in_text_matches_whole_numbers_only():
+    text = "Population 31918374651 on 2027-01-01; funds 1,918,374,651 (that is, the seed); seed 771023485."
+    assert gm.seeds_in_text(text, [1918374651, 771023485, 42, 31918]) == [771023485, 1918374651]
+    assert gm.seeds_in_text("x19183746510", [1918374651]) == []
+    assert gm.seeds_in_text("year 42", [42]) == []  # below MIN_TRUNK_SEED: not checked
+
+
+def test_a_world_that_raises_gets_a_failed_manifest(tmp_path, monkeypatch, capsys):
+    from fbsim_live.context import JobContext
+    from fbsim_live.envs import load_env_config
+    from fbsim_live.storage import LocalStorage
+
+    def boom(*a, **k):
+        raise ValueError("engine fell over")
+
+    monkeypatch.setattr(gm, "build_world", boom)
+    ctx = JobContext(job=gm.JOB, env=load_env_config("local"), commit="abc", dirty=False, _key=b"k" * 32,
+                     buckets={"private": LocalStorage(tmp_path), "public": LocalStorage(tmp_path / "pub")})
+    params = {"world_id": "w_x", "key": {"city": "kobe"}}
+    m = gm.gen_world(ctx, params, "2027-01-01", "sha", 1, {})
+    assert m["status"] == "failed" and m["failure"] == "ValueError: engine fell over" and m["outputs"] == []
+    assert json.loads((tmp_path / "bank/w_x/manifest.json").read_text())["resources"]["wall_s"] >= 0
+    assert ("FBS_FAILED_FINAL job=gen-micropolis env=local task=0/1 attempt=1/1 world w_x (kobe): ValueError"
+            in capsys.readouterr().err)
+
+
+def test_a_missing_engine_gives_a_failed_manifest(tmp_path, monkeypatch, capsys):
+    import micropolis_world.continuous_eval as ce
+    from fbsim_live.context import JobContext
+    from fbsim_live.envs import load_env_config
+    from fbsim_live.storage import LocalStorage
+
+    def missing():
+        raise RuntimeError("Engine dependencies not installed")
+
+    monkeypatch.setattr(ce, "engine_commit_note", missing)
+    ctx = JobContext(job=gm.JOB, env=load_env_config("local"), commit="abc", dirty=False, _key=K,
+                     buckets={"private": LocalStorage(tmp_path), "public": LocalStorage(tmp_path / "pub")})
+    m = gm.gen_world(ctx, {"world_id": "w_x", "key": {"city": "kobe"}}, "2027-01-01", "sha", 1, {})
+    assert m["status"] == "failed" and m["failure"] == "RuntimeError: Engine dependencies not installed"
+    assert m["engine_version"] is None and (tmp_path / "bank/w_x/manifest.json").is_file()
+    assert "FBS_FAILED_FINAL" in capsys.readouterr().err
+
+
 def _stream(S, H, seeds, extra=0):
     """A producer stream: a trunk to turn S, then len(seeds) + extra continuations of H turns."""
     from micropolis_world import module_globals as g
@@ -162,7 +206,7 @@ def test_consume_refuses_more_continuations_than_seeds():
 
 
 def test_a_structural_violation_fails_the_world(monkeypatch):
-    import micropolis_world.live as live
+    from micropolis_world import live
 
     def violated(city, answers):
         raise ValueError(f"{city}: structurally impossible question(s) resolved Yes: A17")
@@ -173,7 +217,7 @@ def test_a_structural_violation_fails_the_world(monkeypatch):
 
 
 def test_a_bad_stream_reports_the_producers_exit_code_and_stderr(monkeypatch, tmp_path):
-    import micropolis_world.live as live
+    from micropolis_world import live
 
     monkeypatch.setattr(live, "producer_command", lambda *a: ["sh", "-c", "echo '{\"kind\": '; echo boom >&2; exit 3"])
     monkeypatch.setattr(live.g, "engine_app_path", lambda **k: tmp_path)

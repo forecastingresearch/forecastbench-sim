@@ -38,7 +38,7 @@ The real dev and prod names (project, buckets, secret, service account, image re
 repository. Copy the `[dev]` and `[prod]` sections of `fbsim_live/envs.toml` to `credentials/fbsim-live/envs.toml`
 (or to the file named by `FBS_ENVS_FILE`) and fill them in; that file overrides the committed one key by key.
 
-## Cloud setup: images, deploy and cleanup
+## Cloud setup: images, deploy, alerts and cleanup
 
 These commands run here and need `gcloud`, logged in with rights on the project.
 
@@ -48,6 +48,8 @@ uv run fbs --env dev deploy list-worlds        # only these jobs (and their imag
 uv run fbs --env dev --dry-run deploy          # print the builds and deploys, change nothing
 uv run fbs --env dev cleanup-images            # delete every image version not tagged prod-*
 uv run fbs --env dev clear-buckets             # delete every object in the dev buckets
+uv run fbs --env dev setup-alerts              # email alert_email (envs.toml) when a dev job fails
+uv run fbs --env dev status --round D          # each world of round D and the status of its bank folder
 ```
 
 - **Images.** Each job names an image (`base`, later one per simulator); `fbsim_live/admin.py` maps it to a
@@ -57,7 +59,11 @@ uv run fbs --env dev clear-buckets             # delete every object in the dev 
   `prod` (`--yes-prod` without a terminal; `--dry-run` asks nothing). For each image the selected jobs use, it
   builds `fbs-<image>:<commit>` with Cloud Build unless it exists, from `git archive` of the commit, so nothing
   uncommitted or untracked (data, credentials) reaches an image. Then it creates or updates the Cloud Run jobs
-  `fbs-<env>-<job>` on that image. Deploying again at the same commit only redeploys.
+  `fbs-<env>-<job>` on that image. Deploying again at the same commit only redeploys. An image with a check in
+  `admin.IMAGES` runs it inside the new image before pushing it: the micropolis image runs the golden world of
+  `fbsim_live/golden.py` and compares every output with stored hashes, so an engine or platform change that
+  alters results stops the build. Jobs that are safe to rerun set `max_retries` (Cloud Run retries a failed
+  task).
 - **No bucket names or secrets in images.** An image records only its own path (`FBS_IMAGE`, which names the
   project's image repository) and commit. `deploy` gives each Cloud Run job its environment's resolved
   `envs.toml` section in the `FBS_ENVS_JSON` variable, so changing the private `envs.toml` needs a redeploy, not
@@ -67,6 +73,14 @@ uv run fbs --env dev clear-buckets             # delete every object in the dev 
 - **`cleanup-images`** deletes every other `fbs-*` image version in the environment's image repository (dev and
   prod share it), after you type `delete` (`--yes` in scripts). A dev job whose image was deleted fails until it
   is deployed again; `deploy` then rebuilds the image.
+- **Failures.** A job logs each failure as one line starting with `FBS_FAILED` (job, task, attempt, what failed
+  and why), or `FBS_FAILED_FINAL` on a task's last attempt (`CLOUD_RUN_TASK_ATTEMPT` equals the job's
+  `max_retries`); a Cloud Run task that raises logs one too. `setup-alerts` creates an email notification channel
+  and a log-based alert policy, `fbs-<env> job failures`, that emails on `FBS_FAILED_FINAL` lines, so a failure
+  that a retry may fix sends nothing, and on tasks that die without one (Cloud Run errors such as out of memory
+  or timeout, which it reports on every attempt, or an exit code other than 0 and 1); at most one email per 5
+  minutes. Rerunning it updates the policy. `fbs --cloud --wait` on a job that
+  writes bank folders ends with the round's worlds that are not `done`, and `status` lists them any time.
 - **`clear-buckets`** deletes every object in the `private` and `public` buckets of `local` or `dev` after you
   type the environment's name (`--yes` in scripts). It refuses every other environment. For each GCS bucket it
   prints how long the bucket's soft-delete policy keeps deleted objects restorable, and warns if soft delete is
@@ -89,7 +103,9 @@ needs a Dockerfile in `docker/` and an entry in `admin.IMAGES`.
   trunk in the round (spares included), and that a reused trunk's snapshot turn is after every earlier world's
   `snapshot_turn + max(horizons)`. Rerunning is safe (after a done run it writes nothing); it refuses to run if
   `round.json` changed since any earlier run, crashed, failed or successful run. Only Micropolis worlds are
-  supported so far.
+  supported so far. Trunk seeds must be at least 1,000,000 (smaller ones are guessable, and the report check
+  could not tell them from ordinary numbers), and Micropolis horizons and snapshot turns at least 48 turns (one
+  year: yearly questions need a checkpoint before and after the snapshot).
 
 - **gen-micropolis** simulates each Micropolis world of a round into its bank folder: the trunk up to the snapshot
   turn, then `n_continuations` continuations from it with seeds derived from the world's definition and keyed with
@@ -100,9 +116,10 @@ needs a Dockerfile in `docker/` and an entry in `admin.IMAGES`.
   `aux/` (the trunk log and events, and each continuation's per-turn series of the numeric metrics, gzipped), and
   last `manifest.json`. A continuation with no outcome counts as failed and is left out of every outcome list
   (`arms.jsonl` lists it); the world is `rejected` when the failed share exceeds the round's
-  `quality_filter.micropolis.max_failed_continuations_share`. An engine crash, every continuation failing, or a
-  question the city's map makes impossible resolving Yes fails the world.
-  A world already `done` or `rejected` is skipped; a failed or unfinished one is redone. On
+  `quality_filter.micropolis.max_failed_continuations_share`. Any other error (an engine crash, a seed in the
+  report, every continuation failing, a question the city's map makes impossible resolving Yes) writes a `failed` manifest with the reason, logs an `FBS_FAILED` line and makes the task
+  exit nonzero; Cloud Run retries it once. Each manifest records the world's wall and CPU time and peak memory
+  (`resources`). A world already `done` or `rejected` is skipped; a failed or unfinished one is redone. On
   Cloud Run it runs one task per world; `--workers` sets the engine processes per world (default: all CPUs). It
   needs the `micropolis` extra (`uv run --extra micropolis fbs ...`) and the engine installed (see
   `worlds/micropolis/README.md`).
@@ -112,3 +129,7 @@ needs a Dockerfile in `docker/` and an entry in `admin.IMAGES`.
 ```sh
 uv run pytest -q packages/fbsim-live
 ```
+
+`tests/test_golden.py` runs the golden worlds through the real engines; it is skipped where an engine cannot run
+(for Micropolis: no Node, or no `pnpm install` in `MicropolisCore`). After a deliberate change to the engine or to
+a generator's outputs, update the hashes in `fbsim_live/golden.py` from the error message.

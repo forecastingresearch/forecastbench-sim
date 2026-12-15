@@ -9,7 +9,13 @@ from dataclasses import dataclass
 from fbsim_live.context import JobContext, dumps, now
 from fbsim_live.ids import entity_id
 from fbsim_live.registry import job
-from fbsim_live.roundcfg import RoundConfig, RoundConfigError, WorldEntry, load_round_config, round_label_of
+from fbsim_live.roundcfg import (
+    RoundConfig,
+    RoundConfigError,
+    WorldEntry,
+    load_round_config,
+    round_label_of,
+)
 from fbsim_live.storage import ABSENT, ANY, Conflict, Storage
 
 JOB = "list-worlds"
@@ -31,8 +37,12 @@ def manifest_path(d: str) -> str:
     return f"rounds/{d}/manifests/{JOB}.json"
 
 
+def bank_path(world_id: str, name: str) -> str:
+    return f"bank/{world_id}/{name}"
+
+
 def world_params_path(world_id: str) -> str:
-    return f"bank/{world_id}/world_params.json"
+    return bank_path(world_id, "world_params.json")
 
 
 def ledger_path(trunk_id: str) -> str:

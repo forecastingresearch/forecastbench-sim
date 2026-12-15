@@ -4,6 +4,7 @@
 # That file overrides this one, key by key. An environment still holding a "TODO" value cannot be used.
 # dev and prod can share one GCP project if each has its own buckets, secret and service account.
 # id_key_secret names version 1, never "latest": K must never change, or every id changes with it.
+# alert_email (optional, private file): where `fbs setup-alerts` sends job failure alerts.
 
 [local]
 kind = "local"                                    # root: --local-root, default data/fbsim-live

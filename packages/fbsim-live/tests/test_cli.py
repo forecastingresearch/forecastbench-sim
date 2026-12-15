@@ -18,7 +18,7 @@ CONFIG = {
                                 "interventions": [], "report": {}}},
     "quality_filter": {"micropolis": {"max_failed_continuations_share": 0.02}},
     "worlds": [{"simulator": "micropolis", "role": "primary", "city": "kobe", "disasters": True, "game_level": 1,
-                "trunk_seed": 7}],
+                "trunk_seed": 7_000_007}],
 }
 
 
@@ -319,6 +319,46 @@ def test_dev_cloud_run_sets_no_confirmation(cloud_run, monkeypatch):
     assert not cloud_run.requests[0].overrides.container_overrides[0].env
 
 
+def _execution(**counts):
+    from google.cloud import run_v2
+
+    return run_v2.Execution(name="executions/e1", **counts)
+
+
+@pytest.mark.parametrize("result, error", [
+    (_execution(succeeded_count=1), None),
+    (_execution(succeeded_count=1, failed_count=2), "2 tasks failed"),
+    (_execution(succeeded_count=2, cancelled_count=1), "1 tasks were cancelled"),
+])
+def test_cloud_wait_reports_failed_and_cancelled_tasks(cloud_run, monkeypatch, capsys, result, error):
+    monkeypatch.setattr(cli, "load_env_config", lambda name: DEV)
+    cloud_run.operation = FakeOperation(execution=result)
+    argv = ["--env", "dev", "--cloud", "--wait", "list-worlds", "--round", D]
+    if error is None:
+        cli.main(argv)
+    else:
+        with pytest.raises(SystemExit, match=f"fbs list-worlds: list-worlds: {error}"):
+            cli.main(argv)
+    assert cloud_run.operation.timeouts == [None]  # waits as long as the execution runs
+    assert "cancelled" in capsys.readouterr().out
+
+
+def test_cloud_wait_on_a_failed_execution_prints_its_counts(cloud_run, monkeypatch, capsys):
+    from google.api_core.exceptions import Aborted
+    from google.cloud import run_v2
+
+    class FakeExecutionsClient:
+        def get_execution(self, name):
+            return _execution(succeeded_count=1, failed_count=1, cancelled_count=1)
+
+    monkeypatch.setattr(run_v2, "ExecutionsClient", FakeExecutionsClient)
+    monkeypatch.setattr(cli, "load_env_config", lambda name: DEV)
+    cloud_run.operation = FakeOperation(error=Aborted("Task j-abc failed"))
+    with pytest.raises(SystemExit, match=r"1 tasks failed; 1 tasks were cancelled \(the execution failed: Task j"):
+        cli.main(["--env", "dev", "--cloud", "--wait", "list-worlds", "--round", D])
+    assert "1 succeeded, 1 failed, 1 cancelled" in capsys.readouterr().out
+
+
 def test_code_version_without_git_is_a_clean_error(monkeypatch):
     def no_git(*args):
         raise FileNotFoundError("git")
@@ -326,3 +366,49 @@ def test_code_version_without_git_is_a_clean_error(monkeypatch):
     monkeypatch.delenv(context.IMAGE_COMMIT_VAR, raising=False)
     with pytest.raises(EnvError, match="cannot tell the code version"):
         context.code_version()
+
+
+def test_local_runner_keeps_going_after_a_failed_task(tmp_path, capsys):
+    calls = []
+
+    def func(ctx, a):
+        calls.append(ctx.task_index)
+        if ctx.task_index == 1:
+            raise RuntimeError("boom")
+
+    job = Job(name="fan", func=func, help="", add_args=lambda p: None, tasks=lambda ctx, a: 3)
+    with pytest.raises(EnvError, match="1 of 3 tasks failed"):
+        run_here(job, load_env_config("local"), None, tmp_path)
+    err = capsys.readouterr().err
+    assert calls == [0, 1, 2] and "task 1/3 failed: boom" in err and 'raise RuntimeError("boom")' in err
+
+
+@pytest.mark.parametrize(("attempt", "marker"), [("0", "FBS_FAILED "), ("1", "FBS_FAILED_FINAL ")])
+def test_a_cloud_task_that_raises_logs_a_failure_line(tmp_path, monkeypatch, capsys, attempt, marker):
+    for k, v in {"CLOUD_RUN_JOB": "fbs-dev-fan", "CLOUD_RUN_TASK_INDEX": "0", "CLOUD_RUN_TASK_COUNT": "1",
+                 "CLOUD_RUN_TASK_ATTEMPT": attempt}.items():
+        monkeypatch.setenv(k, v)
+
+    def func(ctx, a):
+        raise RuntimeError("boom")
+
+    job = Job(name="fan", func=func, help="", add_args=lambda p: None, max_retries=1)
+    with pytest.raises(RuntimeError, match="boom"):
+        run_here(job, load_env_config("local"), None, tmp_path)
+    assert f"{marker}job=fan env=local task=0/1 attempt={int(attempt) + 1}/2 task: RuntimeError: boom" in \
+        capsys.readouterr().err
+
+
+def test_status_lists_the_round_and_failures(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("FBSIM_LIVE_LOCAL_ID_KEY", "ab" * 32)
+    private = tmp_path / "fbs-private"
+    (private / "rounds" / D).mkdir(parents=True)
+    (private / "rounds" / D / "round.json").write_text(json.dumps(CONFIG))
+    cli.main(["--env", "local", "--local-root", str(tmp_path), "list-worlds", "--round", D])
+    capsys.readouterr()
+    cli.main(["--env", "local", "--local-root", str(tmp_path), "status", "--round", D])
+    assert "1 worlds: 1 not generated" in capsys.readouterr().out
+    wid = json.loads((private / "rounds" / D / "world_ids.jsonl").read_text())
+    (private / "bank" / wid / "manifest.json").write_text(json.dumps({"status": "failed", "failure": "boom"}))
+    cli.main(["--env", "local", "--local-root", str(tmp_path), "status", "--round", D, "--problems"])
+    assert f"{wid}  micropolis primary failed: boom" in capsys.readouterr().out

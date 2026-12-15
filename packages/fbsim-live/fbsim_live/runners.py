@@ -3,6 +3,8 @@
 import argparse
 import json
 import os
+import sys
+import traceback
 from pathlib import Path
 
 from fbsim_live.context import make_context
@@ -26,12 +28,28 @@ def run_here(job: Job, env: Env, args: argparse.Namespace, local_root: str | Pat
     """In a Cloud Run task, run that task; elsewhere, run every task in turn."""
     if in_cloud_run():
         index, count = int(os.environ["CLOUD_RUN_TASK_INDEX"]), int(os.environ["CLOUD_RUN_TASK_COUNT"])
-        job.func(make_context(job.name, env, local_root, index, count,
-                              prod_confirmed=os.environ.get(PROD_CONFIRMED_VAR) or None), args)
+        ctx = make_context(job.name, env, local_root, index, count,
+                           prod_confirmed=os.environ.get(PROD_CONFIRMED_VAR) or None,
+                           attempt=int(os.environ.get("CLOUD_RUN_TASK_ATTEMPT", "0")), max_retries=job.max_retries)
+        try:
+            job.func(ctx, args)
+        except Exception as e:  # a failure line, which tells the alert whether a retry follows
+            ctx.log_failure("task", f"{type(e).__name__}: {e}")
+            raise
         return
     count = task_count(job, env, args, local_root)
-    for index in range(count):
-        job.func(make_context(job.name, env, local_root, index, count, prod_confirmed=prod_confirmed), args)
+    if count == 1:
+        job.func(make_context(job.name, env, local_root, 0, 1, prod_confirmed=prod_confirmed), args)
+        return
+    failed = []
+    for index in range(count):  # as on Cloud Run, a failed task does not stop the others
+        try:
+            job.func(make_context(job.name, env, local_root, index, count, prod_confirmed=prod_confirmed), args)
+        except Exception as e:  # noqa: BLE001
+            print(f"task {index}/{count} failed: {e}\n{traceback.format_exc()}", file=sys.stderr)
+            failed.append(index)
+    if failed:
+        raise EnvError(f"{job.name}: {len(failed)} of {count} tasks failed")
 
 
 def cloud_request(job: Job, env: Env, job_argv: list[str], tasks: int, prod_confirmed: str | None = None) -> dict:
@@ -63,9 +81,30 @@ def submit(job: Job, env: Env, args: argparse.Namespace, job_argv: list[str], lo
             task_count=o["taskCount"])))
     print(f"submitted {request['name']} ({o['taskCount']} tasks): {op.metadata.name}")
     if wait:
-        execution = op.result(timeout=None)  # the default gives up after 900 s
-        print(f"{execution.name}: {execution.succeeded_count} succeeded, {execution.failed_count} failed")
-        if execution.failed_count:
-            raise EnvError(f"{job.name}: {execution.failed_count} tasks failed")
+        from google.api_core.exceptions import GoogleAPICallError
+
+        try:
+            execution, error = op.result(timeout=None), None  # the default gives up after 900 s
+        except GoogleAPICallError as e:  # a failed execution resolves the operation with an error
+            execution, error = None, f"the execution failed: {e.message}"
+        if execution is None:
+            from google.cloud import run_v2
+
+            try:  # the execution's own counts, for the summary
+                execution = run_v2.ExecutionsClient().get_execution(name=op.metadata.name)
+            except GoogleAPICallError:
+                pass
+        if execution is not None:
+            print(f"{execution.name}: {execution.succeeded_count} succeeded, {execution.failed_count} failed, "
+                  f"{execution.cancelled_count} cancelled")
+            if bad := [f"{n} tasks {what}" for n, what in ((execution.failed_count, "failed"),
+                                                           (execution.cancelled_count, "were cancelled")) if n]:
+                error = "; ".join(bad) + (f" ({error})" if error else "")
+        if job.bank_job and getattr(args, "round", None):
+            from fbsim_live.status import print_round_status
+
+            print_round_status(make_context(job.name, env, local_root), args.round, problems_only=True)
+        if error:
+            raise EnvError(f"{job.name}: {error}")
     return request
 

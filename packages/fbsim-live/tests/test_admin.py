@@ -297,3 +297,60 @@ def test_cloud_run_of_undeployed_job(deployed, capsys):
     with pytest.raises(EnvError, match="not deployed"):
         admin.check_deployed_code(load_jobs()["list-worlds"], DEV, dry_run=False)
     assert admin.check_deployed_code(load_jobs()["list-worlds"], DEV, dry_run=True) == "(not deployed)"
+
+
+def test_gen_micropolis_is_retried_once_and_the_alert_matches_its_failure_line():
+    from pathlib import Path
+
+    from fbsim_live.context import FINAL_FAILURE_MARKER
+
+    jobs = load_jobs()
+    cmd = admin.deploy_command(jobs["gen-micropolis"], DEV, "abc", Path("e.json"))
+    assert "--max-retries=1" in cmd
+    assert "--max-retries=0" in admin.deploy_command(jobs["list-worlds"], DEV, "abc", Path("e.json"))
+    f = admin.alert_filter(DEV)
+    assert 'job_name=~"^fbs-dev-"' in f and f'textPayload:"{FINAL_FAILURE_MARKER}"' in f
+    assert 'textPayload:"FBS_FAILED"' not in f and "severity>=WARNING" not in f  # not on attempts a retry follows
+    assert 'NOT textPayload:"exit(1)"' in f  # Python's exits come with a failure line
+    assert admin.alert_policy(DEV, "ch")["notificationChannels"] == ["ch"]
+
+
+def test_setup_alerts_follows_pages(monkeypatch, capsys):
+    from fbsim_live import admin
+    from fbsim_live.envs import Env
+
+    monkeypatch.setattr(admin, "_gcp", lambda env, what: None)
+    pages = {
+        "notificationChannels": [{"notificationChannels": [{"name": "c1", "type": "email", "labels": {}}],
+                                  "nextPageToken": "t/1"},
+                                 {"notificationChannels": [{"name": "c2", "type": "email",
+                                                            "labels": {"email_address": "a@b.c"}}]}],
+        "alertPolicies": [{"alertPolicies": [{"name": "p1", "displayName": "other"}], "nextPageToken": "t2"},
+                          {"alertPolicies": [{"name": "p2", "displayName": "fbs-dev job failures"}]}],
+    }
+    calls = []
+
+    def api(method, url, body=None):
+        calls.append((method, url))
+        if method == "GET":
+            field = url.split("?")[0].rsplit("/", 1)[-1]
+            return pages[field][1 if "pageToken=" in url else 0]
+        return {"name": "new"}
+
+    monkeypatch.setattr(admin, "_api", api)
+    admin.setup_alerts(Env(name="dev", kind="gcp", buckets={}, project="proj"), "a@b.c", dry_run=False)
+    assert any(u.endswith("notificationChannels?pageToken=t%2F1") for _, u in calls)
+    assert ("PATCH", f"{admin.MONITORING}/p2") in calls and not any(m == "POST" for m, _ in calls)
+    out = capsys.readouterr().out
+    assert "email channel exists: c2" in out and "updated alert policy p2" in out
+
+
+def test_setup_alerts_needs_an_address(monkeypatch):
+    import pytest
+    from fbsim_live import admin
+    from fbsim_live.envs import Env, EnvError
+
+    monkeypatch.setattr(admin, "_gcp", lambda env, what: None)
+    env = Env(name="dev", kind="gcp", buckets={"private": "p", "public": "q"}, project="proj")
+    with pytest.raises(EnvError, match="alert_email"):
+        admin.setup_alerts(env, None, dry_run=True)

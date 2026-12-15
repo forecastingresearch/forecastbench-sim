@@ -105,6 +105,8 @@ def _world_entry(i: int, entry: Any, defaults: dict) -> WorldEntry:
         raise RoundConfigError(f"{where} ({sim}): {e}") from None
     settings = {f: merged[f] for f in SETTINGS_FIELDS}
     _check_settings(settings, where)
+    if min(settings["horizons"]) < world.min_horizon:
+        raise RoundConfigError(f"{where}: {sim} horizons must be at least {world.min_horizon}, got {settings['horizons']}")
     try:
         world.check_settings(settings)
     except ValueError as e:

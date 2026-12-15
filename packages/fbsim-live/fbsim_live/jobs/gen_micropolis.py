@@ -9,19 +9,25 @@ import hashlib
 import hmac
 import json
 import os
-from collections.abc import Sequence
+import re
+from collections.abc import Iterable, Sequence
 from itertools import count
 
-from fbsim_live.context import JobContext, dumps, now
+from fbsim_live.context import JobContext, ResourceMeter, dumps, now
 from fbsim_live.ids import canonical_json, entity_id
 from fbsim_live.jobs.list_worlds import (
+    bank_path,
     round_config_path,
     world_ids_path,
     world_params_path,
 )
 from fbsim_live.registry import job
 from fbsim_live.storage import ANY
-from fbsim_live.worlds import MICROPOLIS_REPORT_DEFAULTS, MicropolisWorld
+from fbsim_live.worlds import (
+    MICROPOLIS_REPORT_DEFAULTS,
+    MIN_TRUNK_SEED,
+    MicropolisWorld,
+)
 
 JOB = "gen-micropolis"
 SOURCE = "micropolis"
@@ -46,10 +52,6 @@ class GenMicropolisError(RuntimeError):
     """A world cannot be generated as configured."""
 
 
-def bank_path(world_id: str, name: str) -> str:
-    return f"bank/{world_id}/{name}"
-
-
 def continuation_seeds(key: bytes, world_key: dict, arm: str, n: int) -> list[int]:
     """n distinct engine seeds (31 bits) for an arm of the world world_key, keyed with K; see SEED_DERIVATION."""
     seen: set[int] = set()
@@ -63,6 +65,18 @@ def continuation_seeds(key: bytes, world_key: dict, arm: str, n: int) -> list[in
         seen.add(seed)
         out.append(seed)
     return out
+
+
+def seeds_in_text(text: str, seeds: Iterable[int]) -> list[int]:
+    """Seeds of at least MIN_TRUNK_SEED that appear in text as a whole number, plain or with thousands commas.
+
+    Shorter seeds are skipped: they cannot be told apart from ordinary numbers in a report."""
+    found = []
+    for s in sorted(set(seeds)):
+        if s >= MIN_TRUNK_SEED and any(re.search(rf"(?<![\d,]){re.escape(form)}(?!\d|,\d)", text)
+                                       for form in (str(s), f"{s:,}")):
+            found.append(s)
+    return found
 
 
 def _jsonl(rows: Sequence[dict]) -> bytes:
@@ -171,9 +185,8 @@ def build_world(ctx: JobContext, params: dict, workers: int, quality: dict) -> t
         run.trunk_log, run.trunk_events, key["city"], key["disasters"], S, report["history_freq"],
         history_length=report["history_length"], report_effectiveness=report["effectiveness"],
         censor_city_funds=report["censor_funds"], report_census=report["census"])
-    for s in (key["trunk_seed"], *seeds):
-        if str(s) in text:
-            raise GenMicropolisError(f"the world report contains a seed ({s})")
+    if leaked := seeds_in_text(text, [key["trunk_seed"], *seeds]):
+        raise GenMicropolisError(f"the world report contains a seed ({leaked[0]})")
 
     ok = [i for i in range(len(run.seeds)) if i not in run.failed]
     if not ok:  # nothing to resolve from: a failure to retry, not a world to reject
@@ -230,6 +243,7 @@ def build_world(ctx: JobContext, params: dict, workers: int, quality: dict) -> t
 
 
 def gen_world(ctx: JobContext, params: dict, d: str, config_sha256: str, workers: int, quality: dict) -> dict:
+    """Generate one world unless it is done or rejected; any error gives a failed manifest, not a missing one."""
     from micropolis_world.continuous_eval import engine_commit_note
 
     wid = params["world_id"]
@@ -237,19 +251,25 @@ def gen_world(ctx: JobContext, params: dict, d: str, config_sha256: str, workers
     if old and old.get("status") in ("done", "rejected"):
         print(f"{wid}: already {old['status']}, skipped")
         return old
-    manifest = ctx.manifest(round=d, world_id=wid, engine_version=engine_commit_note(),
+    meter = ResourceMeter()
+    manifest = ctx.manifest(round=d, world_id=wid, engine_version=None,
                             config=round_config_path(d), config_sha256=config_sha256)
     try:
+        manifest["engine_version"] = engine_commit_note()  # raises without the engine installed
         files, fields = build_world(ctx, params, workers, quality)
         for name, data in files.items():
             ctx.private.write(bank_path(wid, name), data, expect=ANY)
         manifest.update(fields, outputs=list(files))
-    except GenMicropolisError as e:
-        manifest.update(status="failed", failure=str(e), outputs=[])
+    except Exception as e:  # noqa: BLE001  (recorded in the manifest; the job then exits nonzero)
+        reason = str(e) if isinstance(e, GenMicropolisError) else f"{type(e).__name__}: {e}"
+        manifest.update(status="failed", failure=reason, outputs=[])
     manifest["finished"] = now()
+    manifest["resources"] = meter.usage()
     ctx.private.write(bank_path(wid, "manifest.json"), dumps(manifest), expect=ANY)
-    print(f"{wid} ({params['key']['city']}): {manifest['status']}"
-          + (f", {manifest.get('n_questions')} questions" if manifest["status"] != "failed" else f": {manifest['failure']}"))
+    if manifest["status"] == "failed":
+        ctx.log_failure(f"world {wid} ({params['key']['city']})", manifest["failure"])
+    else:
+        print(f"{wid} ({params['key']['city']}): {manifest['status']}, {manifest.get('n_questions')} questions")
     return manifest
 
 
@@ -268,7 +288,8 @@ def _cpus() -> int:
 
 
 @job(JOB, help="simulate the round's Micropolis worlds into their bank folders", args=_args, image="micropolis",
-     cpu="4", memory="4Gi", timeout="3600s", tasks=_tasks)
+     # Sized from 3 worlds x 1,000 continuations x 4 horizons on dev: 50-82 s per world, peak 1.3 GiB.
+     cpu="4", memory="2Gi", timeout="900s", max_retries=1, bank_job=True, tasks=_tasks)
 def gen_micropolis_job(ctx: JobContext, args) -> None:
     d = args.round
     got = ctx.private.read(round_config_path(d))
@@ -276,5 +297,8 @@ def gen_micropolis_job(ctx: JobContext, args) -> None:
         raise GenMicropolisError(f"{ctx.private.root}/{round_config_path(d)} does not exist")
     quality = json.loads(got[0]).get("quality_filter", {}).get(SOURCE, {})
     worlds = micropolis_worlds(ctx, d)
-    for params in worlds[ctx.task_index::ctx.task_count]:
-        gen_world(ctx, params, d, hashlib.sha256(got[0]).hexdigest(), args.workers or _cpus(), quality)
+    config_sha256, workers = hashlib.sha256(got[0]).hexdigest(), args.workers or _cpus()
+    failed = [params["world_id"] for params in worlds[ctx.task_index::ctx.task_count]
+              if gen_world(ctx, params, d, config_sha256, workers, quality)["status"] == "failed"]
+    if failed:
+        raise GenMicropolisError(f"{len(failed)} world(s) failed: {', '.join(failed)} (see their manifest.json)")

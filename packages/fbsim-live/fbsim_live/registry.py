@@ -17,6 +17,8 @@ class Job:
     cpu: str = "1"
     memory: str = "512Mi"
     timeout: str = "600s"
+    max_retries: int = 0  # Cloud Run retries of a failed task; only for jobs that are safe to rerun
+    bank_job: bool = False  # writes bank folders: `--wait` then lists the round's worlds that are not done
     tasks: Callable[[JobContext, argparse.Namespace], int] | None = None  # fan-out; None means one task
     local_files: tuple[str, ...] = ()  # arguments naming local files: not allowed with --cloud
 

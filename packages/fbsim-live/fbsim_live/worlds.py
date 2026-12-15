@@ -15,6 +15,8 @@ MICROPOLIS_CITIES = frozenset({
 })
 MICROPOLIS_GAME_LEVELS = (0, 1, 2)  # easy, medium, hard: the engine's --game-level
 MICROPOLIS_MAX_SEED = 2**31 - 1
+MICROPOLIS_MIN_SNAPSHOT = 48  # one year: A24 compares with the yearly checkpoints up to the snapshot
+MIN_TRUNK_SEED = 10**6  # small seeds are guessable and look like ordinary numbers in reports
 # gen-micropolis's templates: binary questions A1-A25 and the numeric metrics (totalFunds only without censor_funds).
 MICROPOLIS_BINARY_TEMPLATES = tuple(f"A{i}" for i in range(1, 26))
 MICROPOLIS_NUMERIC_TEMPLATES = ("cityPop", "totalFunds", "trafficAverage", "pollutionAverage", "crimeAverage",
@@ -34,6 +36,7 @@ class MicropolisWorld:
     simulator: ClassVar[str] = "micropolis"
     time_unit: ClassVar[str] = "turn"
     trunk_fields: ClassVar[tuple[str, ...]] = ("city", "disasters", "game_level", "trunk_seed")
+    min_horizon: ClassVar[int] = 48  # one year: yearly questions need a checkpoint in every window
 
     city: str
     disasters: bool
@@ -48,10 +51,12 @@ class MicropolisWorld:
             raise ValueError(f"disasters must be true or false, got {self.disasters!r}")
         if self.game_level not in MICROPOLIS_GAME_LEVELS or not _is_int(self.game_level):
             raise ValueError(f"game_level must be one of {MICROPOLIS_GAME_LEVELS}, got {self.game_level!r}")
-        if not _is_int(self.trunk_seed) or not 0 <= self.trunk_seed <= MICROPOLIS_MAX_SEED:
-            raise ValueError(f"trunk_seed must be an integer in 0..{MICROPOLIS_MAX_SEED}, got {self.trunk_seed!r}")
-        if not _is_int(self.snapshot_turn) or self.snapshot_turn <= 0:
-            raise ValueError(f"snapshot_turn must be a positive integer, got {self.snapshot_turn!r}")
+        if not _is_int(self.trunk_seed) or not MIN_TRUNK_SEED <= self.trunk_seed <= MICROPOLIS_MAX_SEED:
+            raise ValueError(f"trunk_seed must be an integer in {MIN_TRUNK_SEED}..{MICROPOLIS_MAX_SEED},"
+                             f" got {self.trunk_seed!r}")
+        if not _is_int(self.snapshot_turn) or self.snapshot_turn < MICROPOLIS_MIN_SNAPSHOT:
+            raise ValueError(f"snapshot_turn must be an integer of at least {MICROPOLIS_MIN_SNAPSHOT},"
+                             f" got {self.snapshot_turn!r}")
 
     def trunk_definition(self) -> dict:
         return {"kind": "trunk", "version": DEFINITION_VERSION, "simulator": self.simulator,

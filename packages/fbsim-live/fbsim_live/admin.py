@@ -11,7 +11,7 @@ from pathlib import Path
 
 from fbsim_core.local import REPO_ROOT
 
-from fbsim_live.context import check_prod_code, code_version
+from fbsim_live.context import FINAL_FAILURE_MARKER, check_prod_code, code_version
 from fbsim_live.envs import ENVS_JSON_VAR, Env, EnvError, env_section
 from fbsim_live.registry import Job
 
@@ -24,6 +24,7 @@ BUILD_TIMEOUT = "3600s"  # a Cloud Build build (its default is 10 minutes)
 class Image:
     dockerfile: str  # relative to the repo root, which is the build context
     paths: tuple[str, ...]  # what the build context holds: `git archive HEAD -- <paths>`
+    check: tuple[str, ...] = ()  # run inside the built image before it is pushed; a failure stops the build
 
 
 IMAGES = {
@@ -31,7 +32,8 @@ IMAGES = {
                   ("pyproject.toml", "uv.lock", "packages/fbsim-core", "packages/fbsim-live")),
     "micropolis": Image("packages/fbsim-live/docker/micropolis.Dockerfile",
                         ("pyproject.toml", "uv.lock", "packages/fbsim-core", "packages/fbsim-benchmark",
-                         "packages/fbsim-live", "worlds/micropolis")),
+                         "packages/fbsim-live", "worlds/micropolis"),
+                        check=("/app/.venv/bin/python", "-m", "fbsim_live.golden", "micropolis")),
 }
 
 
@@ -89,7 +91,8 @@ def build_commands(env: Env, image: str, commit: str, workdir: Path) -> tuple[li
     build = {
         "steps": [{"name": "gcr.io/cloud-builders/docker",
                    "args": ["build", "-f", spec.dockerfile, "--build-arg", f"FBS_COMMIT={commit}",
-                            "--build-arg", f"FBS_IMAGE={ref}", "-t", ref, "."]}],
+                            "--build-arg", f"FBS_IMAGE={ref}", "-t", ref, "."]}]
+        + ([{"name": ref, "entrypoint": spec.check[0], "args": list(spec.check[1:])}] if spec.check else []),
         "images": [ref],
         "timeout": BUILD_TIMEOUT,
     }
@@ -104,7 +107,7 @@ def deploy_command(job: Job, env: Env, commit: str, env_vars_file: Path) -> list
     return ["gcloud", "run", "jobs", "deploy", job.cloud_job_name(env.name),
             f"--project={env.project}", f"--region={env.region}",
             f"--image={image_ref(env, job.image, commit)}", f"--service-account={env.service_account}",
-            f"--cpu={job.cpu}", f"--memory={job.memory}", f"--task-timeout={job.timeout}", "--max-retries=0",
+            f"--cpu={job.cpu}", f"--memory={job.memory}", f"--task-timeout={job.timeout}", f"--max-retries={job.max_retries}",
             f"--env-vars-file={env_vars_file}", f"--labels=fbs-env={env.name},fbs-job={job.name}"]
 
 
@@ -289,3 +292,87 @@ def soft_delete_note(bucket) -> str:
     if not seconds:
         return "WARNING: soft delete is off, deleted objects cannot be restored"
     return f"deleted objects stay restorable for {seconds / 86400:g} days (soft delete)"
+
+
+# ---------- setup-alerts ----------
+
+MONITORING = "https://monitoring.googleapis.com/v3"
+
+
+def alert_filter(env: Env) -> str:
+    """Log entries that mean a failure: a last attempt's failure line, or a task that died without one (a Cloud Run
+    error, or an exit code other than 0 and Python's 1)."""
+    system = f"projects/{env.project}/logs/run.googleapis.com%2Fvarlog%2Fsystem"
+    return (f'resource.type="cloud_run_job" AND resource.labels.job_name=~"^fbs-{env.name}-" AND '
+            f'(textPayload:"{FINAL_FAILURE_MARKER}" OR (logName="{system}" AND (severity>=ERROR OR '
+            f'(textPayload:"Container called exit(" AND NOT textPayload:"exit(0)" AND NOT textPayload:"exit(1)"))))')
+
+
+def alert_policy(env: Env, channel: str) -> dict:
+    return {
+        "displayName": f"fbs-{env.name} job failures",
+        "combiner": "OR",
+        "conditions": [{"displayName": f"a fbs-{env.name} job logged a failure",
+                        "conditionMatchedLog": {"filter": alert_filter(env)}}],
+        "alertStrategy": {"notificationRateLimit": {"period": "300s"}, "autoClose": "1800s"},
+        "notificationChannels": [channel],
+        "severity": "ERROR",
+        "documentation": {"mimeType": "text/markdown", "content": (
+            f"A Cloud Run job of environment `{env.name}` failed. The log line names the job and the world. "
+            f"List a round's worlds with `fbs --env {env.name} status --round D --problems`; failed worlds are "
+            "redone by running the job again.")},
+    }
+
+
+def _api(method: str, url: str, body: dict | None = None) -> dict:
+    import urllib.request
+
+    token = gcloud("auth", "print-access-token").stdout.strip()
+    req = urllib.request.Request(url, method=method, data=None if body is None else json.dumps(body).encode(),
+                                 headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req) as r:
+            return json.loads(r.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        raise EnvError(f"{method} {url}: {e.code} {e.read().decode(errors='replace')[:500]}") from None
+
+
+def _api_list(url: str, field: str) -> list[dict]:
+    """Every item of a paged GET list."""
+    import urllib.parse
+
+    items, token = [], None
+    while True:
+        page = _api("GET", url + (f"?pageToken={urllib.parse.quote(token, safe='')}" if token else ""))
+        items += page.get(field, [])
+        if not (token := page.get("nextPageToken")):
+            return items
+
+
+def setup_alerts(env: Env, email: str | None, dry_run: bool) -> None:
+    """Create (or update) an email channel and the alert policy that emails it on every logged job failure."""
+    _gcp(env, "setup-alerts")
+    if not email:
+        raise EnvError(f"no alert address: set alert_email in the [{env.name}] section of envs.toml or pass --email")
+    base = f"{MONITORING}/projects/{env.project}"
+    channel_body = {"type": "email", "displayName": f"fbs-{env.name} alerts: {email}", "labels": {"email_address": email}}
+    if dry_run:
+        print(f"would create the email channel {email} (unless it exists) and the policy:")
+        print(json.dumps(alert_policy(env, "<channel>"), indent=2))
+        return
+    channels = _api_list(f"{base}/notificationChannels", "notificationChannels")
+    channel = next((c["name"] for c in channels
+                    if c.get("type") == "email" and c.get("labels", {}).get("email_address") == email), None)
+    if channel is None:
+        channel = _api("POST", f"{base}/notificationChannels", channel_body)["name"]
+        print(f"created email channel {channel}")
+    else:
+        print(f"email channel exists: {channel}")
+    policy = alert_policy(env, channel)
+    policies = _api_list(f"{base}/alertPolicies", "alertPolicies")
+    old = next((p for p in policies if p.get("displayName") == policy["displayName"]), None)
+    if old is None:
+        print(f"created alert policy {_api('POST', f'{base}/alertPolicies', policy)['name']}")
+    else:
+        _api("PATCH", f"{MONITORING}/{old['name']}", policy)
+        print(f"updated alert policy {old['name']}")
