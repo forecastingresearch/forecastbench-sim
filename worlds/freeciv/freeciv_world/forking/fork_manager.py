@@ -222,8 +222,8 @@ class ForkManager:
     ) -> None:
         """Apply a list of modification dicts to a SavegameModifier.
 
-        This is THE single mod-application path (used by both
-        _apply_modifications and run_fork). It is strict: an unknown
+        This is the single mod-application path (used by run_fork).
+        It is strict: an unknown
         modification type raises instead of being silently dropped —
         a silently-dropped `rng_seed` mod is how fork ensembles previously
         collapsed to a point mass.
@@ -253,31 +253,6 @@ class ForkManager:
         # a fresh seed on load.
         if reseed and not any(mod.get("type") == "rng_seed" for mod in modifications):
             modifier.clear_rng_state()
-
-    def _apply_modifications(
-        self,
-        savegame_path: str,
-        modifications: List[dict],
-        output_path: str,
-        reseed: bool = True,
-    ) -> str:
-        """Apply modifications to a savegame and save to new location.
-
-        Args:
-            savegame_path: Path to original savegame
-            modifications: List of modifications to apply
-            output_path: Where to save the modified savegame
-            reseed: See create_fork
-
-        Returns:
-            Path to modified savegame
-        """
-        modifier = SavegameModifier(savegame_path)
-        self._apply_mods(modifier, modifications, reseed)
-
-        # Save to output path
-        modifier.save(output_path)
-        return output_path
 
     def _cleanup_docker_savegames(
         self,
@@ -440,34 +415,6 @@ class ForkManager:
                     observations, reward, terminated, truncated, info = env.step(action)
                     final_turn = info.get("turn", final_turn)
                     done = terminated or truncated
-
-                # fbsim v3 (2026-09-02): if the observer's player was eliminated before
-                # end_turn the env terminates, but the server keeps advancing the
-                # remaining AI players and autosaving every turn. Wait for the server
-                # to reach end_turn so the per-turn savegames (the only truth we use)
-                # cover the whole horizon instead of truncating the future.
-                if final_turn < end_turn and os.environ.get("FBSIM_WAIT_SERVER_END") == "1":
-                    import glob as _glob
-                    sg_dir = os.path.join("/var/lib/tomcat10/webapps/data/savegames", fork.username)
-                    wait_s = int(os.environ.get("FBSIM_WAIT_SERVER_END_S", "1200"))
-                    deadline = time.time() + wait_s
-                    print(f"Observer terminated at turn {final_turn} < {end_turn}; waiting up to {wait_s}s for server saves to reach T{end_turn}")
-                    last = -1
-                    while time.time() < deadline:
-                        saves = _glob.glob(os.path.join(sg_dir, f"{fork.username}_T*"))
-                        turns = []
-                        for sv in saves:
-                            m = re.search(r"_T(\d+)_", os.path.basename(sv))
-                            if m:
-                                turns.append(int(m.group(1)))
-                        cur = max(turns) if turns else -1
-                        if cur != last:
-                            print(f"  server savegames reach T{cur}", flush=True)
-                            last = cur
-                        if cur >= end_turn:
-                            final_turn = cur
-                            break
-                        time.sleep(10)
 
                 # Extract final player states
                 player_states = self._extract_player_states(env)

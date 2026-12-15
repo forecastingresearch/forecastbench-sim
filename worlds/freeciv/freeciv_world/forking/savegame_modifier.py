@@ -75,12 +75,6 @@ class SavegameModifier:
 
         return str(output_path)
 
-    def save_uncompressed(self, output_path: str) -> str:
-        """Save without compression (for debugging)."""
-        with open(output_path, 'w') as f:
-            f.write(self.content)
-        return output_path
-
     # -------------------------------------------------------------------------
     # Player modifications
     # -------------------------------------------------------------------------
@@ -410,43 +404,7 @@ class SavegameModifier:
             return int(match.group(1))
         return 0
 
-    def get_player_count(self) -> int:
-        """Count number of players in the savegame."""
-        return len(re.findall(r'\[player\d+\]', self.content))
-
     # -------------------------------------------------------------------------
     # Docker integration
     # -------------------------------------------------------------------------
 
-    def upload_to_docker(self, username: str, container_name: str = 'freeciv-web') -> str:
-        """
-        Upload modified savegame to Docker container.
-
-        Args:
-            username: FreeCiv username (determines save directory)
-            container_name: Docker container name
-
-        Returns:
-            The savegame name (without path) for use with /load command
-        """
-        # Save to temp file
-        with tempfile.NamedTemporaryFile(suffix='.sav.xz', delete=False) as f:
-            temp_path = f.name
-
-        self.save(temp_path)
-
-        # Determine docker path
-        savegame_name = self.savegame_path.name
-        docker_path = f'/var/lib/tomcat10/webapps/data/savegames/{username}/{savegame_name}'
-
-        # Copy to container
-        subprocess.run(
-            ['docker', 'cp', temp_path, f'{container_name}:{docker_path}'],
-            check=True
-        )
-
-        # Clean up temp file
-        Path(temp_path).unlink()
-
-        # Return the savegame name (without extension) for /load command
-        return savegame_name.replace('.sav.xz', '')

@@ -155,8 +155,6 @@ class MetricsCollector:
 
         print("  Collecting diplomacy data...")
         # Use savegame-based diplomacy extraction (has all pairwise relationships)
-        # Note: collect_diplomacy_from_states is buggy - state['dipl'] only contains
-        # the controlled player's relationships, not all pairwise diplomatic states.
         diplomacy = self.collect_diplomacy(states, config, civilizations)
 
         # Stamp savegame coverage into the serialization metadata. A turn
@@ -886,103 +884,6 @@ class MetricsCollector:
             }
 
         return territory_snapshots
-
-    def collect_diplomacy_from_states(
-        self,
-        states: Dict[int, Dict],
-        civilizations: Dict[int, Dict]
-    ) -> Dict[str, Any]:
-        """Collect diplomatic relationships over time from state files.
-
-        WARNING: This function is BUGGY and should NOT be used for question resolution.
-        The state['dipl'] structure only contains the CONTROLLED player's diplomatic
-        relationships, not all pairwise relationships. This function incorrectly
-        broadcasts a single diplomatic state to all relationship pairs.
-
-        Use collect_diplomacy() instead, which reads from savegame files.
-
-        Extracts diplomatic state (War, Peace, Alliance, etc.) from state['dipl'].
-
-        Args:
-            states: Dict mapping turn numbers to game states
-            civilizations: Dict of civilization info
-
-        Returns:
-            Dict with structure:
-            {
-                "relations": {
-                    "{from_player}_{to_player}": {
-                        turn: {
-                            "state": str,  # War, Peace, Alliance, etc.
-                        }
-                    }
-                },
-                "attitude_thresholds": {...}
-            }
-        """
-        relations = {}
-        sorted_turns = sorted(states.keys())
-        player_ids = list(civilizations.keys())
-
-        # Attitude thresholds (for reference)
-        attitude_thresholds = {
-            "worshipful": 820,
-            "admiring": 640,
-            "enthusiastic": 460,
-            "helpful": 280,
-            "respectful": 100,
-            "neutral": -100,
-            "uneasy": -280,
-            "uncooperative": -460,
-            "hostile": -640,
-            "belligerent": -820,
-            "genocidal": -1000
-        }
-
-        for turn in sorted_turns:
-            state = states[turn]
-            dipl_data = state.get('dipl', {})
-
-            if not dipl_data:
-                continue
-
-            # Each entry in dipl is keyed by player_id, containing their view of diplomacy
-            # with other players. The diplomatic_state value maps to DS_* constants.
-            for from_player_str, dipl_info in dipl_data.items():
-                if not isinstance(dipl_info, dict):
-                    continue
-
-                from_player = int(from_player_str)
-                if from_player not in player_ids:
-                    continue
-
-                # dipl_info contains diplomatic_state for this player's view
-                # This is their relationship status with the controlling player
-                dipl_state = dipl_info.get('diplomatic_state')
-
-                if dipl_state is not None:
-                    state_name = DS_TXT.get(dipl_state, "Unknown")
-
-                    # For each other player, record the relationship
-                    # Note: dipl structure is {player_id: {diplomatic_state: N, ...}}
-                    # where the key is the other player's ID
-                    for to_player in player_ids:
-                        if to_player == from_player:
-                            continue
-
-                        relation_key = f"{from_player}_{to_player}"
-
-                        if relation_key not in relations:
-                            relations[relation_key] = {}
-
-                        relations[relation_key][turn] = {
-                            "state": state_name,
-                        }
-
-        return {
-            "relations": relations,
-            "attitude_thresholds": attitude_thresholds
-        }
 
     def collect_diplomacy(
         self,

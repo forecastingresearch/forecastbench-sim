@@ -167,72 +167,6 @@ class EventDetector:
 
         return events
 
-    def detect_tech_discoveries_from_savegames(
-        self,
-        prev_savegame_data: Optional[Dict],
-        curr_savegame_data: Optional[Dict],
-        curr_state: Dict,
-        turn: int
-    ) -> List[GameEvent]:
-        """Detect technology discoveries using savegame data (complete visibility)
-
-        Args:
-            prev_savegame_data: Previous turn savegame data with 'technologies' key
-            curr_savegame_data: Current turn savegame data with 'technologies' key
-            curr_state: Current turn state (for player names)
-            turn: Current turn number
-
-        Returns:
-            List of tech discovery events
-        """
-        events = []
-
-        if not prev_savegame_data or not curr_savegame_data:
-            return events
-
-        prev_techs = prev_savegame_data.get('technologies', {})
-        curr_techs = curr_savegame_data.get('technologies', {})
-
-        if not prev_techs or not curr_techs:
-            return events
-
-        # Get tech names from state if available
-        tech_names = {}
-        if 'tech' in curr_state:
-            for tech_id, tech_data in curr_state['tech'].items():
-                if isinstance(tech_data, dict):
-                    tech_names[tech_id] = tech_data.get('name', f'Tech #{tech_id}')
-
-        # Check each player for new techs
-        for player_id in curr_techs:
-            prev_player_techs = prev_techs.get(player_id, set())
-            curr_player_techs = curr_techs.get(player_id, set())
-
-            # Skip if this is the first turn we have data for this player
-            # (to avoid false positives from initial tech state)
-            if player_id not in prev_techs:
-                continue
-
-            # Find newly discovered techs
-            new_techs = curr_player_techs - prev_player_techs
-
-            for tech_id in new_techs:
-                tech_name = tech_names.get(tech_id, f'Tech #{tech_id}')
-                player_name = self._get_player_name(curr_state, player_id)
-
-                events.append(GameEvent(
-                    turn=turn,
-                    event_type='tech_discovered',
-                    description=f"{player_name} discovered {tech_name}",
-                    player_id=player_id,
-                    metadata={
-                        'tech_id': tech_id,
-                        'tech_name': tech_name
-                    }
-                ))
-
-        return events
-
     def detect_government_changes(
         self,
         prev_state: Optional[Dict],
@@ -429,29 +363,6 @@ class EventDetector:
                         }
                     ))
 
-        return events
-
-    def detect_all_events(
-        self,
-        prev_state: Optional[Dict],
-        curr_state: Dict,
-        turn: int
-    ) -> List[GameEvent]:
-        """Detect all types of events
-
-        Args:
-            prev_state: Previous turn state (None if first turn)
-            curr_state: Current turn state
-            turn: Current turn number
-
-        Returns:
-            List of all detected events
-        """
-        events = []
-        events.extend(self.detect_city_events(prev_state, curr_state, turn))
-        events.extend(self.detect_tech_discoveries(prev_state, curr_state, turn))
-        events.extend(self.detect_government_changes(prev_state, curr_state, turn))
-        events.extend(self.detect_diplomatic_changes(prev_state, curr_state, turn))
         return events
 
     def _get_player_name(self, state: Dict, player_id: int) -> str:

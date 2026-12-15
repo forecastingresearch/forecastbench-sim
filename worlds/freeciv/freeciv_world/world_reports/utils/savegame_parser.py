@@ -93,87 +93,6 @@ def list_server_savegames(username: str, host: str = 'localhost', port: int = 80
     return []
 
 
-def download_savegame(savegame_name: str, username: str, host: str = 'localhost', port: int = 8080, container_name: str = 'freeciv-web') -> Optional[tuple]:
-    """Download savegame from server
-
-    Args:
-        savegame_name: Name of the savegame (may or may not include .sav.xz extension)
-        username: Player username
-        host: Server host
-        port: Server port
-        container_name: Docker container name
-
-    Returns:
-        Tuple of (content_bytes, actual_filename) if successful, None otherwise
-    """
-    try:
-        # Savegames are stored in Docker container, not accessible via HTTP
-        # Use docker exec to read the file
-        # First, find the actual filename (may have .sav.xz or .sav.zst extension)
-        base_path = f"/var/lib/tomcat10/webapps/data/savegames/{username}"
-
-        # List files matching the savegame name
-        list_cmd = ['docker', 'exec', container_name, 'ls', base_path]
-        result = subprocess.run(list_cmd, capture_output=True, text=True, timeout=5)
-        if result.returncode != 0:
-            print(f"Warning: Could not list savegames in container: {result.stderr}")
-            return None
-
-        # Find matching filename (may have .sav.xz or .sav.zst extension)
-        files = result.stdout.strip().split('\n')
-        matching_file = None
-        for f in files:
-            if f == savegame_name or f.startswith(savegame_name + '.sav'):
-                matching_file = f
-                break
-
-        if not matching_file:
-            print(f"Warning: Could not find savegame file matching {savegame_name}")
-            return None
-
-        # Read the file from container
-        file_path = f"{base_path}/{matching_file}"
-        cat_cmd = ['docker', 'exec', container_name, 'cat', file_path]
-        result = subprocess.run(cat_cmd, capture_output=True, timeout=10)
-
-        if result.returncode == 0:
-            return (result.stdout, matching_file)
-        else:
-            print(f"Warning: Could not read savegame {matching_file}: {result.stderr.decode('utf-8')}")
-            return None
-
-    except Exception as e:
-        print(f"Warning: Could not download savegame {savegame_name}: {e}")
-    return None
-
-
-def find_latest_savegame(username: str, turn: int, host: str = 'localhost', port: int = 8080) -> Optional[str]:
-    """Find the savegame file for a specific turn
-
-    Args:
-        username: Player username
-        turn: Turn number
-        host: Server host
-        port: Server port
-
-    Returns:
-        Savegame name if found, None otherwise
-    """
-    # List savegames from server
-    savegames = list_server_savegames(username, host, port)
-
-    # Filter for the specific turn
-    # Savegames are named like: {username}_T{turn}_{timestamp}.sav(.zst|.xz)?
-    pattern = f"{username}_T{turn}_"
-    matches = [s for s in savegames if s.startswith(pattern)]
-
-    if matches:
-        # Return the most recent (last in list, as they're chronologically ordered)
-        return matches[-1]
-
-    return None
-
-
 def decompress_savegame_content(savegame_content: bytes, filename: str) -> str:
     """Decompress savegame content
 
@@ -301,23 +220,6 @@ def load_local_savegame(savegame_name: str, recording_dir: str) -> Optional[Tupl
                     return (f.read(), filepath.name)
 
     return None
-
-
-def save_local_savegame(savegame_bytes: bytes, filename: str, recording_dir: str) -> None:
-    """Save a savegame to the local recordings directory
-
-    Args:
-        savegame_bytes: Raw savegame bytes
-        filename: Filename to save as
-        recording_dir: Path to the recordings directory
-    """
-    savegames_dir = get_local_savegames_dir(recording_dir)
-    filepath = savegames_dir / filename
-
-    with open(filepath, 'wb') as f:
-        f.write(savegame_bytes)
-
-    print(f"Saved savegame to {filepath}")
 
 
 def download_all_savegames_from_docker(username: str, recording_dir: str, container_name: str = 'freeciv-web') -> tuple[int, int, int]:
@@ -1536,12 +1438,6 @@ def extract_complete_data_from_savegame(username: str, turn: int, host: str = 'l
 
 
 # Keep old function for backward compatibility
-def extract_production_from_savegame(username: str, turn: int, host: str = 'localhost', port: int = 8080) -> Optional[Dict[int, Dict[str, float]]]:
-    """Extract complete production data from savegame (backward compatibility wrapper)"""
-    result = extract_complete_data_from_savegame(username, turn, host, port)
-    return result['production'] if result else None
-
-
 def extract_username_from_config(config) -> str:
     """Extract username from report config
 

@@ -68,15 +68,6 @@ class DataLoader:
         """
         return sorted(self._state_index.keys())
 
-    def get_max_turn(self) -> int:
-        """Get the highest turn number available
-
-        Returns:
-            Maximum turn number
-        """
-        turns = self.get_available_turns()
-        return max(turns) if turns else 0
-
     def get_state(self, turn: int, step: Optional[int] = None) -> Optional[Dict]:
         """Load game state for a specific turn
 
@@ -122,25 +113,6 @@ class DataLoader:
             state = self.get_state(turn, step)
             if state is not None:
                 states[turn] = state
-        return states
-
-    def get_all_states_for_turn(self, turn: int) -> Dict[int, Dict]:
-        """Get all steps for a specific turn
-
-        Args:
-            turn: Turn number
-
-        Returns:
-            Dict mapping step number to state dict
-        """
-        if turn not in self._state_index:
-            return {}
-
-        states = {}
-        for step, filepath in self._state_index[turn]:
-            state = self._load_json(filepath)
-            if state is not None:
-                states[step] = state
         return states
 
     def _load_json(self, filepath: Path) -> Optional[Dict]:

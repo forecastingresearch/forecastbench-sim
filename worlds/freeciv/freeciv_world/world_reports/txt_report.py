@@ -279,7 +279,6 @@ def generate_txt_report(
     collector = MetricsCollector()
 
     sampled_turns = _build_turn_list(turns_analyzed, sample_interval)
-    full_turns = sorted(turns_analyzed)
 
     # Map size from recording if missing in JSON metadata
     map_size = data.get("metadata", {}).get("map_size", [0, 0])
