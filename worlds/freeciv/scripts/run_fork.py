@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Run game forks from a checkpoint with modifications.
 
-This script runs forks from an existing game recording. Use
-generate_conditional_results.py afterward to generate conditional questions.
+The replay fleet calls it once per replay (pipeline/fleet/pod_bundle/fork_one.sh).
 
 Usage:
     # Run baseline (no modifications) from turn 60 to 100
