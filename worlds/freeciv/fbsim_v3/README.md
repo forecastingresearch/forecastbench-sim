@@ -2,8 +2,8 @@
 
 The FreeCiv pipeline behind the ForecastBench-Sim paper (Jaeho Lee, September 2026): eight anchor games played to
 turn 60, 1,000 replays of each from turn 60, question sets whose truth is the frequency or distribution over the
-replays, elicitation through OpenRouter and scoring. Copied from the `freeciv-v3` branch at `daca5a15`; sources,
-hashes and changes are in `PROVENANCE.json`.
+replays, elicitation through OpenRouter and scoring. Copied from the `freeciv-v3` branch at `daca5a15`, the
+paper's producer commit, tagged `paper-freeciv-producer`; the code here has changed since.
 
 | folder | contents |
 |---|---|
