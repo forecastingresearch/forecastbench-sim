@@ -16,14 +16,12 @@
 import json
 import websocket
 import urllib
-import docker
 from math import ceil
 from time import sleep
 from overrides import override
 
 from freeciv_world.freeciv.connectivity.web_socket_client import WebSocketClient
 from freeciv_world.freeciv.utils.fc_types import packet_chat_msg_req
-from freeciv_world.freeciv import init_server
 from freeciv_world.configs import fc_web_args
 from freeciv_world.freeciv.utils.freeciv_logging import fc_logger
 
@@ -164,11 +162,10 @@ class CivWSClient(WebSocketClient):
 
 class CivConnection(CivWSClient):
     def __init__(
-            self, host, client_port, restart_server_if_down=False, wait_for_server=120,
+            self, host, client_port, wait_for_server=120,
             retry_interval=5,
             retry_connection=True):
         '''
-            restart_server_if_down - True if server should be restarted if down
             wait_for_server - Overall time waiting for server being up
             retry_interval - Wait for X seconds until retrying
         '''
@@ -179,11 +176,9 @@ class CivConnection(CivWSClient):
         self.proxyport = 1000 + self.client_port
         self.ws_address = f'ws://{self.host}:{fc_web_args["port"]}/civsocket/{self.proxyport}'
 
-        self._restart_server_if_down = restart_server_if_down
         self._retry_interval = retry_interval
         self._num_retries = int(ceil(wait_for_server/retry_interval))
 
-        self._restarting_server = False
         self._cur_retry = 0
         self._retry_connection = retry_connection
 
@@ -201,10 +196,6 @@ class CivConnection(CivWSClient):
         except Exception as err:
             fc_logger.info(
                 f'Connect not successful: {err} retrying in {self._retry_interval} seconds.')
-            if self._restart_server_if_down and not self._restarting_server:
-                self._restart_server()
-                return self._detect_server_up()
-
             if self._cur_retry < self._num_retries and self._retry_connection:
                 return self._retry()
 
@@ -212,23 +203,6 @@ class CivConnection(CivWSClient):
 
     def network_init(self):
         self._cur_retry = 0
-        self._restarting_server = False
         fc_logger.info(f'Connecting to server at {self.host} ...')
         if self._detect_server_up():
             self.connect(self.ws_address)
-
-    def _restart_server(self):
-        try:
-            self._restarting_server = True
-            init_server.init_freeciv_docker()
-        except docker.errors.APIError as err:
-            fc_logger.info(err)
-            fc_logger.info('---------------------------')
-            fc_logger.info(
-                'Most likely key ports (80, 8080, 6000-3, 7000-3) on host machine are blocked by existing processes!')
-            fc_logger.info(
-                'Run: sudo netstat -pant to identify respective processes (e.g., nginx, Apache)')
-            fc_logger.info(
-                'and kill them via htop, top, or "kill process_pid"')
-            fc_logger.info('---------------------------')
-            exit()
