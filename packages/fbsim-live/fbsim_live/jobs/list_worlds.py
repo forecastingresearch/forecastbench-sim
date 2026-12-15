@@ -7,6 +7,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 
 from fbsim_live.context import JobContext, dumps, now
+from fbsim_live.golden import golden_trunk_error
 from fbsim_live.ids import entity_id
 from fbsim_live.paper_trunks import paper_trunk_error
 from fbsim_live.registry import job
@@ -131,12 +132,13 @@ def compute_ids(cfg: RoundConfig, key: bytes) -> list[Listed]:
 
 
 def preflight(storage: Storage, items: list[Listed], d: str) -> None:
-    """Check every world against the paper's trunks, the bank and the trunk ledgers before writing anything."""
+    """Check every world against the paper's and the golden worlds' trunks, the bank and the trunk ledgers before
+    writing anything."""
     errors = []
     for it in items:
         where = f"worlds[{it.entry.order}] ({it.world_id})"
-        err = paper_trunk_error(it.entry.world.trunk_definition())
-        if err:
+        trunk = it.entry.world.trunk_definition()
+        if err := paper_trunk_error(trunk) or golden_trunk_error(trunk):
             errors.append(f"{where}: {err}")
         existing = _read_json(storage, world_params_path(it.world_id))
         if existing is not None and _without_created(existing[0]) != _without_created(world_params(it, d, "")):

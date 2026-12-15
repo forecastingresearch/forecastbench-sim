@@ -17,7 +17,7 @@ from fbsim_live.registry import Job
 
 PROD_TAG_PREFIX = "prod-"
 CLEARABLE_ENVS = ("local", "dev")
-BUILD_TIMEOUT = "3600s"  # a Cloud Build build (its default is 10 minutes)
+BUILD_TIMEOUT = "3600s"  # a Cloud Build build, the FreeCiv golden check included (its default is 10 minutes)
 
 
 @dataclass(frozen=True)
@@ -34,6 +34,11 @@ IMAGES = {
                         ("pyproject.toml", "uv.lock", "packages/fbsim-core", "packages/fbsim-benchmark",
                          "packages/fbsim-live", "worlds/micropolis"),
                         check=("/app/.venv/bin/python", "-m", "fbsim_live.golden", "micropolis")),
+    "freeciv": Image("packages/fbsim-live/docker/freeciv.Dockerfile",
+                     ("pyproject.toml", "uv.lock", "packages/fbsim-core", "packages/fbsim-benchmark",
+                      "packages/fbsim-live", "worlds/freeciv"),
+                     check=("/usr/local/bin/freeciv-entrypoint", "/app/.venv/bin/python", "-m", "fbsim_live.golden",
+                            "freeciv")),
 }
 
 

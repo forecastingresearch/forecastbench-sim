@@ -14,10 +14,13 @@ SETTINGS_FIELDS = ("horizons", "n_continuations", "templates", "interventions", 
 # quality_filter fields per simulator: field -> required.
 QUALITY_FILTERS = {
     "micropolis": {"max_failed_continuations_share": True},
+    "freeciv": {"max_failed_continuations_share": True, "min_alive_civs_at_snapshot": False},
 }
 QUALITY_CHECKS = {
     "max_failed_continuations_share": (
         lambda v: isinstance(v, int | float) and not isinstance(v, bool) and 0 <= v <= 1, "a number from 0 to 1"),
+    "min_alive_civs_at_snapshot": (lambda v: isinstance(v, int) and not isinstance(v, bool) and v >= 1,
+                                   "an integer of at least 1"),
 }
 
 

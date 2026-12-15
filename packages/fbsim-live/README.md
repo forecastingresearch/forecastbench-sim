@@ -104,10 +104,13 @@ needs a Dockerfile in `docker/` and an entry in `admin.IMAGES`.
   `snapshot_turn + max(horizons)`. It also rejects any world on a trunk the published paper used: those are
   listed, with where each comes from, in `fbsim_live/paper_trunks.json` (Micropolis, FreeCiv and Starsim; the
   check applies to each simulator once `fbs` supports it, and the list refuses to load if its fields differ from
-  that simulator's trunk fields). `paper_trunk_error` is the check, for `publish-questions` to reuse. Rerunning is safe (after a done run it writes nothing); it refuses to run if `round.json` changed since any earlier run, crashed, failed or
-  successful run. Only Micropolis worlds are supported so far. Trunk seeds must be at least 1,000,000 (smaller
-  ones are guessable, and the report check could not tell them from ordinary numbers), and Micropolis horizons and
-  snapshot turns at least 48 turns (one year: yearly questions need a checkpoint before and after the snapshot).
+  that simulator's trunk fields). `paper_trunk_error` is the check, for `publish-questions` to reuse. It
+  rejects the golden worlds' trunks too (`fbsim_live/golden.py`), whose histories are public. Rerunning is safe (after a done run it writes nothing); it refuses to run if `round.json` changed since any earlier run, crashed, failed or
+  successful run. Micropolis and FreeCiv worlds are supported so far. Trunk seeds must be at least 1,000,000 (smaller
+  ones are guessable, and the report check could not tell them from ordinary numbers), Micropolis horizons and
+  snapshot turns at least 48 turns (one year: yearly questions need a checkpoint before and after the snapshot),
+  FreeCiv horizons at least 20 turns (continuations from one snapshot stayed identical for about 10 turns in a
+  test) and FreeCiv snapshot turns at least 50 (the report needs 50 turns of history).
 
 - **gen-micropolis** simulates each Micropolis world of a round into its bank folder: the trunk up to the snapshot
   turn, then `n_continuations` continuations from it with seeds derived from the world's definition and keyed with
@@ -126,6 +129,31 @@ needs a Dockerfile in `docker/` and an entry in `admin.IMAGES`.
   needs the `micropolis` extra (`uv run --extra micropolis fbs ...`) and the engine installed (see
   `worlds/micropolis/README.md`).
 
+- **gen-freeciv-trunks**, **gen-freeciv-continuations** and **gen-freeciv-resolve** generate the round's FreeCiv
+  worlds (`n_players`, `barbarians`, `trunk_seed`; classic ruleset, AI at hard, default map), in that order; each
+  skips what is complete and redoes what is not. They run in the `freeciv` image (the freeciv-web container, whose
+  entrypoint starts the FreeCiv servers before `fbs`).
+  - *trunks* (one task per world) plays the trunk to the snapshot turn exactly, renders the world report from
+    nothing later and checks it for seeds, and writes `world_report.json` and `aux/` (the savegames to the
+    snapshot, the report data, the savegame tables and `snapshot.json`, the state questions are drawn from), then
+    `aux/trunk.json`. If player 0 dies first, the server plays on to the snapshot turn. A world with fewer than
+    `quality_filter.freeciv.min_alive_civs_at_snapshot` civilizations alive is `rejected` here (in its manifest); a
+    failed trunk writes only `aux/trunk.json` with status `failed`, so a rerun redoes it.
+  - *continuations* (one task per `--batch-size` continuations of a world; `--lanes` run at once) replays from the
+    snapshot savegame with seeds derived from the world, to `snapshot_turn + max(horizons)`, and writes
+    `aux/continuations/<batch>.jsonl.gz`: per continuation, each main civilization's per-turn alive, score, gold,
+    cities, technologies, government and pairwise diplomacy, its technology changes and the first completion of
+    each great wonder. When player 0 (the civilization the client watches) is dead, the server plays on to the end
+    turn. A continuation that fails in the game is recorded with its reason, not fatal; when one hits an
+    infrastructure error (the web stack, a timeout) or the task runs out of time before starting it, the batch is
+    not written and the task exits nonzero, so a retry or rerun redoes it. Step timeouts come from the task's.
+  - *resolve* (one task per world) builds the candidate questions from `snapshot.json` alone (per civilization:
+    the numeric metrics, survival, cities, technologies and score thresholds a step above the snapshot value,
+    every technology not yet known and every government; per pair: war and alliance; every great wonder not yet
+    built), resolves them in every continuation that ran, applies `max_failed_continuations_share` and writes
+    `arms.jsonl`, `questions.jsonl`, `resolutions.jsonl` and last `manifest.json`. It needs the same
+    `--batch-size` as the continuations.
+
 ## Tests
 
 ```sh
@@ -133,5 +161,7 @@ uv run pytest -q packages/fbsim-live
 ```
 
 `tests/test_golden.py` runs the golden worlds through the real engines; it is skipped where an engine cannot run
-(for Micropolis: no Node, or no `pnpm install` in `MicropolisCore`). After a deliberate change to the engine or to
-a generator's outputs, update the hashes in `fbsim_live/golden.py` from the error message.
+(for Micropolis: no Node, or no `pnpm install` in `MicropolisCore`). The FreeCiv golden run needs the image's
+web stack, so it runs only in `deploy`'s check
+(`/usr/local/bin/freeciv-entrypoint python -m fbsim_live.golden freeciv`). After a deliberate change to the engine
+or to a generator's outputs, update the hashes in `fbsim_live/golden.py` from the error message.

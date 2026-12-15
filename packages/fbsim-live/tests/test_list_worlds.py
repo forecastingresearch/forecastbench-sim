@@ -31,7 +31,7 @@ CONFIG = {
     }},
     "quality_filter": {"micropolis": {"max_failed_continuations_share": 0.02}},
     "worlds": [
-        {"simulator": "micropolis", "role": "primary", "city": "kobe", "disasters": True, "game_level": 1, "trunk_seed": 1918374651},
+        {"simulator": "micropolis", "role": "primary", "city": "kobe", "disasters": True, "game_level": 1, "trunk_seed": 1606243817},
         {"simulator": "micropolis", "role": "primary", "city": "kyoto", "disasters": True, "game_level": 0, "trunk_seed": 771023485},
         {"simulator": "micropolis", "role": "spare", "city": "haight", "disasters": True, "game_level": 2, "trunk_seed": 1301947265, "snapshot_turn": 1440},
     ],
@@ -218,7 +218,8 @@ def test_concurrent_ledger_update(tmp_path):
     (lambda c: c["worlds"][0].update(trunk_seed=999_999), "trunk_seed"),
     (lambda c: c["worlds"][0].update(colour="red"), "unknown fields"),
     (lambda c: c["worlds"][0].pop("game_level"), "missing fields"),
-    (lambda c: c["worlds"][0].update(simulator="freeciv"), "not supported yet"),
+    (lambda c: c["worlds"][0].update(simulator="starsim"), "not supported yet"),
+    (lambda c: c["worlds"][0].update(simulator="freeciv"), "no defaults for simulator"),
     (lambda c: c["worlds"][0].update(role="backup"), "role"),
     (lambda c: c["worlds"][0].update(horizons=[]), "horizons"),
     (lambda c: c["worlds"][0].update(horizons=[24, 48]), "at least 48"),
@@ -302,3 +303,53 @@ def test_list_worlds_allows_a_near_miss(tmp_path, monkeypatch):
     cfg = copy.deepcopy(CONFIG)
     cfg["worlds"][1].update(KYOTO_42, trunk_seed=43)
     assert run(setup(tmp_path, cfg))["status"] == "done"
+
+
+@pytest.mark.parametrize("simulator", ["micropolis", "freeciv"])
+def test_list_worlds_rejects_a_golden_trunk(tmp_path, simulator):
+    from fbsim_live import golden
+
+    w = golden.WORLDS[simulator]
+    trunk = {k: v for k, v in w["key"].items() if k not in ("kind", "version", "snapshot_turn")}
+    cfg = copy.deepcopy(CONFIG)
+    cfg["defaults"]["freeciv"] = dict(cfg["defaults"]["micropolis"], snapshot_turn=60, horizons=[20], report={})
+    cfg["quality_filter"]["freeciv"] = {"max_failed_continuations_share": 0.02}
+    cfg["worlds"][1] = {"role": "primary", **trunk, "snapshot_turn": w["snapshot_turn"] + 500}
+    with pytest.raises(ListWorldsError, match=rf"worlds\[1\] .*{simulator} golden world"):
+        run(setup(tmp_path, cfg))
+    assert not (tmp_path / "bank").exists()
+    cfg["worlds"][1]["trunk_seed"] += 1
+    assert run(setup(tmp_path, cfg))["status"] == "done"
+
+
+FREECIV_CONFIG = {**CONFIG, "defaults": {"freeciv": {"snapshot_turn": 60, "horizons": [20], "n_continuations": 10,
+                                                     "templates": "all", "interventions": [], "report": {}}},
+                  "quality_filter": {"freeciv": {"max_failed_continuations_share": 0.1,
+                                                 "min_alive_civs_at_snapshot": 3}},
+                  "worlds": [{"simulator": "freeciv", "role": "primary", "n_players": 5, "barbarians": True,
+                              "trunk_seed": 2_000_001}]}
+
+
+@pytest.mark.parametrize("change, match", [
+    (lambda c: c["worlds"][0].update(report={"variant": "default"}), "no report options"),
+    (lambda c: c["worlds"][0].update(templates=["freeciv.colonies"]), "unknown template ids"),
+    (lambda c: c["worlds"][0].update(interventions=[{"gold": 100}]), "interventions are not supported"),
+    (lambda c: c["quality_filter"]["freeciv"].pop("max_failed_continuations_share"), "missing fields"),
+    (lambda c: c["quality_filter"]["freeciv"].update(min_alive_civs_at_snapshot=0), "at least 1"),
+    (lambda c: c["quality_filter"]["freeciv"].update(min_alive_civs_at_snapshot=2.0), "at least 1"),
+    (lambda c: c["quality_filter"]["freeciv"].update(min_alive_civs=2), "unknown fields"),
+    (lambda c: c["quality_filter"].update(micropolis={"max_failed_continuations_share": 2}), "from 0 to 1"),
+])
+def test_bad_freeciv_configs(change, match):
+    cfg = copy.deepcopy(FREECIV_CONFIG)
+    parse_round_config(cfg, D1)
+    change(cfg)
+    with pytest.raises(RoundConfigError, match=match):
+        parse_round_config(cfg, D1)
+
+
+def test_freeciv_min_alive_is_optional():
+    cfg = copy.deepcopy(FREECIV_CONFIG)
+    del cfg["quality_filter"]["freeciv"]["min_alive_civs_at_snapshot"]
+    cfg["worlds"][0]["templates"] = ["freeciv.wonder", "freeciv.gold"]
+    parse_round_config(cfg, D1)

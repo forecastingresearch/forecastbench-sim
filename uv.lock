@@ -714,6 +714,9 @@ dependencies = [
 dev = [
     { name = "pytest" },
 ]
+freeciv = [
+    { name = "freeciv-world" },
+]
 micropolis = [
     { name = "micropolis-world" },
 ]
@@ -721,13 +724,14 @@ micropolis = [
 [package.metadata]
 requires-dist = [
     { name = "fbsim-core", editable = "packages/fbsim-core" },
+    { name = "freeciv-world", marker = "extra == 'freeciv'", editable = "worlds/freeciv" },
     { name = "google-cloud-run" },
     { name = "google-cloud-secret-manager" },
     { name = "google-cloud-storage" },
     { name = "micropolis-world", marker = "extra == 'micropolis'", editable = "worlds/micropolis" },
     { name = "pytest", marker = "extra == 'dev'" },
 ]
-provides-extras = ["dev", "micropolis"]
+provides-extras = ["dev", "micropolis", "freeciv"]
 
 [[package]]
 name = "filelock"
