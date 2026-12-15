@@ -51,6 +51,11 @@ MAX_REQUESTS = 1
 SLEEP_TIME = 1
 
 
+def dead_at_turn_start(play_after_defeat: bool, autogame: bool, my_player: dict | None) -> bool:
+    """Whether to hand the game to the server at a turn's start: our player is dead (e.g. in a loaded game)."""
+    return play_after_defeat and not autogame and my_player is not None and my_player.get('is_alive') is False
+
+
 class CivController(CivPropController):
     """
     This class is the main controller for the game. It is responsible for handling the game state and the game logic. It is also responsible for handling the WebSocket connection to the Freeciv server. It is the main interface for the user to interact with the game. 
@@ -106,6 +111,7 @@ class CivController(CivPropController):
         self.game_saving_time_range = []
         self.game_is_over = False
         self.game_is_end = False
+        self.autogame = False  # our player is defeated and the server plays on alone (play_after_defeat)
         # Store whether the final game_over message is received
         self.game_over_msg_final = False
         self.game_score = None
@@ -125,6 +131,7 @@ class CivController(CivPropController):
         self.game_saving_time_range = []
         self.game_is_over = False
         self.game_is_end = False
+        self.autogame = False
         # Store whether the final game_over message is received
         self.game_over_msg_final = False
         self.game_score = None
@@ -466,6 +473,8 @@ class CivController(CivPropController):
         if self.game_is_over or self.game_is_end:
             return True
         # FIXME: check victory conditions.
+        if fc_args['debug.play_after_defeat']:
+            return False
         _terminated = self.my_player_is_defeated()
         if _terminated:
             fc_logger.info(
@@ -841,6 +850,9 @@ class CivController(CivPropController):
         elif event == E_SCRIPT:
             self.parse_script_message(message)
         # When AI is destroyed, we also receive E_DESTROYED event. So we need to check whether we are defeated.
+        elif event == E_DESTROYED and fc_args['debug.play_after_defeat'] and self.my_player_is_defeated():
+            if not self.autogame:
+                self.hand_game_to_server('Our player is defeated')
         elif (event == E_GAME_END) or (event == E_DESTROYED and self.my_player_is_defeated()):
             self.game_is_end = True
         elif ('game is over' in message.lower() or 'game ended' in message.lower()):
@@ -918,12 +930,26 @@ class CivController(CivPropController):
     def handle_unknown_research_msg(self, packet):
         fc_logger.debug(packet)
 
+    def hand_game_to_server(self, why: str):
+        """play_after_defeat: the server, which advances turns only for an alive connected human, plays on alone
+        to max_turns, autosaving at each turn's start as <user>_T<turn>_auto in the savegames root."""
+        self.autogame = True
+        user = self.clstate.username
+        fc_logger.warning(f'{why}: the server plays on alone')
+        for cmd in ('/set autosaves TURN', f'/set savename {user}_T%T_auto',
+                    f"/set endturn {fc_args['max_turns']}", '/set timeout -1'):
+            self.ws_client.send_message(cmd)
+
     def handle_begin_turn(self, packet):
         if self.ws_client.begin_turn_timeout_handle != None:
             self.ws_client.get_ioloop().remove_timeout(
                 self.ws_client.begin_turn_timeout_handle)
             fc_logger.debug('Remove begin_turn_time_out callback.')
             self.ws_client.begin_turn_timeout_handle = None
+
+        me = self.player_ctrl.players.get(self.player_ctrl.my_player_id)
+        if dead_at_turn_start(fc_args['debug.play_after_defeat'], self.autogame, me):
+            self.hand_game_to_server('Our player is dead')
 
         """Handle signal from server to start turn"""
         if self.turn_manager.turn <= fc_args['max_turns'] and fc_args['debug.autosave']:

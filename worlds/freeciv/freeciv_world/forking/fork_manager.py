@@ -77,6 +77,7 @@ class Fork:
     output_dir: str
     username: str  # For Docker paths and game identification
     reseed: bool = True  # Clear the saved RNG state when no rng_seed mod is given
+    play_after_defeat: bool = False  # The live benchmark's forks: see create_fork
 
 
 @dataclass
@@ -163,6 +164,8 @@ class ForkManager:
         modifications: List[dict],
         fork_name: str,
         reseed: bool = True,
+        username: Optional[str] = None,
+        play_after_defeat: bool = False,
     ) -> Fork:
         """Create a fork definition from a checkpoint.
 
@@ -179,6 +182,10 @@ class ForkManager:
             reseed: If no rng_seed mod is given, clear the fork's saved RNG
                     state so the engine reseeds freshly. Pass False to keep
                     the recording's saved RNG state instead.
+            username: The fork's player name (default seed<base>fork<name>).
+            play_after_defeat: The live benchmark's forks: the server plays on to
+                    end_turn after player 0's defeat, and player 0 is renamed in
+                    pending treaties too. The paper's forks ran without it.
 
         Returns:
             Fork object
@@ -192,7 +199,7 @@ class ForkManager:
         # Note: username CANNOT contain underscores - Freeciv extracts host_name
         # from savegame filename by splitting on '_', so underscores in username
         # will break the load_game authentication.
-        username = f"seed{self.base_seed}fork{fork_name}"
+        username = username or f"seed{self.base_seed}fork{fork_name}"
 
         # Create output directory for this fork
         output_dir = str(self.base_dir.parent / username)
@@ -205,6 +212,7 @@ class ForkManager:
             output_dir=output_dir,
             username=username,
             reseed=reseed,
+            play_after_defeat=play_after_defeat,
         )
 
         self.forks.append(fork)
@@ -361,7 +369,7 @@ class ForkManager:
                 # rename+/take+double-/aitoggle dance wiped player0's AI
                 # research goal (goal_name=A_UNSET).
                 modifier = SavegameModifier(fork.base_savegame_path)
-                modifier.set_player_name(0, fork.username)
+                modifier.set_player_name(0, fork.username, rename_treaties=fork.play_after_defeat)
                 self._apply_mods(modifier, fork.modifications, fork.reseed)
                 modifier.save(str(temp_savegame))
 
@@ -377,6 +385,7 @@ class ForkManager:
                 fc_args["debug.load_game"] = savegame_load_name
                 fc_args["debug.record_action_and_observation"] = True
                 fc_args["max_turns"] = end_turn
+                fc_args["debug.play_after_defeat"] = fork.play_after_defeat
 
                 # Seed random for consistency
                 random.seed(self.base_seed)

@@ -77,7 +77,7 @@ class SavegameModifier:
     # Player modifications
     # -------------------------------------------------------------------------
 
-    def set_player_name(self, player_id: int, name: str) -> None:
+    def set_player_name(self, player_id: int, name: str, rename_treaties: bool = False) -> None:
         """
         Set a player's name AND connection identity.
 
@@ -91,6 +91,8 @@ class SavegameModifier:
         Args:
             player_id: Player number (0-indexed)
             name: New player name / username
+            rename_treaties: Also rename the player in pending treaties (the live
+                benchmark's forks; the paper's forks ran without it).
         """
         section_start = self.content.find(f'[player{player_id}]\n')
         if section_start == -1:
@@ -101,6 +103,7 @@ class SavegameModifier:
         section_end = len(self.content) if section_end == -1 else section_end
         section = self.content[section_start:section_end]
 
+        old = re.search(r'^name="([^"]*)"', section, flags=re.MULTILINE)
         section, n_name = re.subn(
             r'^name="[^"]*"', f'name="{name}"', section, count=1, flags=re.MULTILINE)
         if n_name == 0:
@@ -117,6 +120,16 @@ class SavegameModifier:
 
         self.content = (self.content[:section_start] + section
                         + self.content[section_end:])
+        if not rename_treaties:
+            return
+        # Pending treaties name their parties by player name: rename there too, or the server drops them on load.
+        q = re.escape(old.group(1))
+        self.content = re.sub(
+            r'^(\[treaty\d+\]\n(?:(?!\[).*\n)*)',
+            lambda m: re.sub(rf'^(plr[01]=)"{q}"$', rf'\1"{name}"',
+                             re.sub(rf'^("[^"\n]*",)"{q}"(,)', rf'\1"{name}"\2', m.group(1), flags=re.M),
+                             flags=re.M),
+            self.content, flags=re.M)
 
     def set_player_gold(self, player_id: int, gold: int) -> None:
         """
