@@ -19,6 +19,8 @@ CONFIG = {
     "quality_filter": {"micropolis": {"max_failed_continuations_share": 0.02}},
     "worlds": [{"simulator": "micropolis", "role": "primary", "city": "kobe", "disasters": True, "game_level": 1,
                 "trunk_seed": 7_000_007}],
+    "selection": {"n_questions": {"micropolis": {"binary": 10, "numeric": 2}}, "exclude": {"q_le": 0.0, "q_ge": 1.0},
+                  "conditional": {"natural": 0, "interventional": 0}},
 }
 
 

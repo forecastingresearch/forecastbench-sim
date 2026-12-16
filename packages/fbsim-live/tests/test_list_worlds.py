@@ -35,6 +35,7 @@ CONFIG = {
         {"simulator": "micropolis", "role": "primary", "city": "kyoto", "disasters": True, "game_level": 0, "trunk_seed": 771023485},
         {"simulator": "micropolis", "role": "spare", "city": "haight", "disasters": True, "game_level": 2, "trunk_seed": 1301947265, "snapshot_turn": 1440},
     ],
+    "selection": {"n_questions": {"micropolis": {"binary": 10, "numeric": 2}}, "exclude": {"q_le": 0.0, "q_ge": 1.0}, "conditional": {"natural": 0, "interventional": 0}},
 }
 
 
@@ -314,7 +315,9 @@ def test_list_worlds_rejects_a_golden_trunk(tmp_path, simulator):
     cfg = copy.deepcopy(CONFIG)
     cfg["defaults"]["freeciv"] = dict(cfg["defaults"]["micropolis"], snapshot_turn=60, horizons=[20], report={})
     cfg["quality_filter"]["freeciv"] = {"max_failed_continuations_share": 0.02}
-    cfg["worlds"][1] = {"role": "primary", **trunk, "snapshot_turn": w["snapshot_turn"] + 500}
+    if simulator == "freeciv":
+        cfg["selection"]["n_questions"]["freeciv"] = {"binary": 10, "numeric": 2}
+    cfg["worlds"][1] ={"role": "primary", **trunk, "snapshot_turn": w["snapshot_turn"] + 500}
     with pytest.raises(ListWorldsError, match=rf"worlds\[1\] .*{simulator} golden world"):
         run(setup(tmp_path, cfg))
     assert not (tmp_path / "bank").exists()
@@ -327,7 +330,8 @@ FREECIV_CONFIG = {**CONFIG, "defaults": {"freeciv": {"snapshot_turn": 60, "horiz
                   "quality_filter": {"freeciv": {"max_failed_continuations_share": 0.1,
                                                  "min_alive_civs_at_snapshot": 3}},
                   "worlds": [{"simulator": "freeciv", "role": "primary", "n_players": 5, "barbarians": True,
-                              "trunk_seed": 2_000_001}]}
+                              "trunk_seed": 2_000_001}],
+                  "selection": {"n_questions": {"freeciv": {"binary": 10, "numeric": 2}}, "exclude": {"q_le": 0.0, "q_ge": 1.0}, "conditional": {"natural": 0, "interventional": 0}}}
 
 
 @pytest.mark.parametrize("change, match", [

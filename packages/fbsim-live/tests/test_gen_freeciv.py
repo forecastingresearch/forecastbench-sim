@@ -263,7 +263,8 @@ def test_round_config_checks_freeciv_template_ids():
                                          "templates": templates, "interventions": [], "report": {}}},
                 "quality_filter": {"freeciv": {"max_failed_continuations_share": 0.1}},
                 "worlds": [{"simulator": "freeciv", "role": "primary", "n_players": 5, "barbarians": True,
-                            "trunk_seed": 1_234_567}]}
+                            "trunk_seed": 1_234_567}],
+                "selection": {"n_questions": {"freeciv": {"binary": 10, "numeric": 2}}, "exclude": {"q_le": 0.0, "q_ge": 1.0}, "conditional": {"natural": 0, "interventional": 0}}}
 
     parse_round_config(config(["freeciv.wonder"]), "2027-02-14")
     with pytest.raises(RoundConfigError, match=r"unknown template ids \['freeciv.nope'\]"):

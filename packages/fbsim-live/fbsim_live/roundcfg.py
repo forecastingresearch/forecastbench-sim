@@ -3,6 +3,7 @@
 import datetime as dt
 import json
 from dataclasses import dataclass
+from itertools import pairwise
 from typing import Any
 
 from fbsim_live.ids import DefinitionError, check_definition
@@ -22,6 +23,14 @@ QUALITY_CHECKS = {
     "min_alive_civs_at_snapshot": (lambda v: isinstance(v, int) and not isinstance(v, bool) and v >= 1,
                                    "an integer of at least 1"),
 }
+SELECTION_FIELDS = ("n_questions", "q_bands", "band_shares", "exclude", "conditional")
+QUESTION_TYPES = ("binary", "numeric")
+BANDED = ("freeciv",)  # simulators whose binary questions are drawn by q band
+# FreeCiv's default bands (lo < q <= hi) and shares: the old draw's 750 mid-range, 300 tails and 50 mirrors.
+DEFAULT_Q_BANDS = {"freeciv": {"tail": [0.0, 0.05], "mid1": [0.05, 0.23], "mid2": [0.23, 0.41], "mid3": [0.41, 0.59],
+                               "mid4": [0.59, 0.77], "mid5": [0.77, 0.95], "mirror": [0.95, 1.0]}}
+DEFAULT_BAND_SHARES = {"freeciv": {"tail": 300, "mid1": 150, "mid2": 150, "mid3": 150, "mid4": 150, "mid5": 150,
+                                   "mirror": 50}}
 
 
 class RoundConfigError(ValueError):
@@ -43,9 +52,37 @@ class WorldEntry:
 
 
 @dataclass(frozen=True)
+class QBand:
+    """Binary questions with lo < q <= hi."""
+
+    name: str
+    lo: float
+    hi: float
+    share: float
+
+
+@dataclass(frozen=True)
+class Selection:
+    """round.json's selection block, with defaults filled in."""
+
+    n_questions: dict[str, dict[str, int]]  # simulator -> {"binary": n, "numeric": n}
+    q_bands: dict[str, tuple[QBand, ...]]  # banded simulators only, ordered by q
+    q_le: float  # exclude binary questions with q <= q_le or q >= q_ge
+    q_ge: float
+
+    def as_json(self) -> dict:
+        return {"n_questions": self.n_questions,
+                "q_bands": {s: {b.name: [b.lo, b.hi] for b in bands} for s, bands in self.q_bands.items()},
+                "band_shares": {s: {b.name: b.share for b in bands} for s, bands in self.q_bands.items()},
+                "exclude": {"q_le": self.q_le, "q_ge": self.q_ge}, "conditional": {"natural": 0, "interventional": 0}}
+
+
+@dataclass(frozen=True)
 class RoundConfig:
     round: str
     worlds: list[WorldEntry]
+    seed: int
+    selection: Selection
 
 
 def _date(value: Any, field: str) -> str:
@@ -140,6 +177,69 @@ def _check_quality_filter(qf: Any, simulators: set[str]) -> None:
                 raise RoundConfigError(f"quality_filter.{sim}.{f} must be {what}, got {v!r}")
 
 
+def _is_count(v: Any) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool) and v >= 0
+
+
+def _is_number(v: Any) -> bool:
+    return isinstance(v, int | float) and not isinstance(v, bool)
+
+
+def _q_bands(sim: str, bands: Any, shares: Any) -> tuple[QBand, ...]:
+    where = f"selection.q_bands.{sim}"
+    if not isinstance(bands, dict) or not bands:
+        raise RoundConfigError(f"{where} must be a non-empty object of name: [lo, hi]")
+    if not isinstance(shares, dict) or set(shares) != set(bands):
+        raise RoundConfigError(f"selection.band_shares.{sim} must give a share for exactly the bands {sorted(bands)}")
+    out = []
+    for name, r in bands.items():
+        if not (isinstance(r, list) and len(r) == 2 and all(_is_number(x) for x in r) and 0 <= r[0] < r[1] <= 1):
+            raise RoundConfigError(f"{where}.{name} must be [lo, hi] with 0 <= lo < hi <= 1, got {r!r}")
+        if not (_is_number(shares[name]) and shares[name] >= 0):
+            raise RoundConfigError(f"selection.band_shares.{sim}.{name} must be a number >= 0, got {shares[name]!r}")
+        out.append(QBand(name, r[0], r[1], shares[name]))
+    out.sort(key=lambda b: b.lo)
+    if out[0].lo != 0 or out[-1].hi != 1 or any(a.hi != b.lo for a, b in pairwise(out)):
+        raise RoundConfigError(f"{where} must cover 0 to 1 without gaps or overlaps (each band is lo < q <= hi)")
+    if not sum(b.share for b in out) > 0:
+        raise RoundConfigError(f"selection.band_shares.{sim}: the shares add up to 0")
+    return tuple(out)
+
+
+def parse_selection(sel: Any, simulators: set[str]) -> Selection:
+    """Validate round.json's selection block for a round with worlds of these simulators."""
+    if not isinstance(sel, dict):
+        raise RoundConfigError("selection must be an object")
+    if unknown := sorted(set(sel) - set(SELECTION_FIELDS)):
+        raise RoundConfigError(f"selection: unknown fields {unknown} (known: {list(SELECTION_FIELDS)})")
+    nq = sel.get("n_questions")
+    if not isinstance(nq, dict) or set(nq) != simulators:
+        raise RoundConfigError(f"selection.n_questions must have exactly the round's simulators {sorted(simulators)}")
+    for sim, counts in nq.items():
+        if not (isinstance(counts, dict) and set(counts) == set(QUESTION_TYPES) and all(map(_is_count, counts.values()))):
+            raise RoundConfigError(f"selection.n_questions.{sim} must be {{\"binary\": n, \"numeric\": n}} with integers"
+                                   f" n >= 0, got {counts!r}")
+    bands_in, shares_in = sel.get("q_bands", {}), sel.get("band_shares", {})
+    if not isinstance(bands_in, dict) or not isinstance(shares_in, dict):
+        raise RoundConfigError("selection.q_bands and selection.band_shares must be objects of per-simulator objects")
+    if unknown := sorted((set(bands_in) | set(shares_in)) - set(BANDED)):
+        raise RoundConfigError(f"selection: q bands are only for {list(BANDED)}, not {unknown}")
+    q_bands = {}
+    for sim in sorted(simulators & set(BANDED)):
+        if (sim in bands_in) != (sim in shares_in):
+            raise RoundConfigError(f"selection: give both q_bands.{sim} and band_shares.{sim}, or neither (defaults)")
+        q_bands[sim] = _q_bands(sim, bands_in.get(sim, DEFAULT_Q_BANDS[sim]), shares_in.get(sim, DEFAULT_BAND_SHARES[sim]))
+    ex = sel.get("exclude")
+    if not (isinstance(ex, dict) and set(ex) == {"q_le", "q_ge"} and all(map(_is_number, ex.values()))
+            and 0 <= ex["q_le"] < ex["q_ge"] <= 1):
+        raise RoundConfigError(f"selection.exclude must be {{\"q_le\": a, \"q_ge\": b}} with 0 <= a < b <= 1, got {ex!r}")
+    cond = sel.get("conditional")
+    if cond != {"natural": 0, "interventional": 0}:
+        raise RoundConfigError(f"selection.conditional must be {{\"natural\": 0, \"interventional\": 0}}: no conditional"
+                               f" questions yet, got {cond!r}")
+    return Selection(n_questions=nq, q_bands=q_bands, q_le=ex["q_le"], q_ge=ex["q_ge"])
+
+
 def parse_round_config(raw: Any, round_label: str) -> RoundConfig:
     """Validate a parsed round.json for round D = round_label."""
     if not isinstance(raw, dict):
@@ -161,8 +261,12 @@ def parse_round_config(raw: Any, round_label: str) -> RoundConfig:
     entries = [_world_entry(i, w, defaults) for i, w in enumerate(worlds)]
     if not any(e.role == "primary" for e in entries):
         raise RoundConfigError("the round has no primary world")
-    _check_quality_filter(raw.get("quality_filter", {}), {e.world.simulator for e in entries})
-    return RoundConfig(round=round_label, worlds=entries)
+    simulators = {e.world.simulator for e in entries}
+    _check_quality_filter(raw.get("quality_filter", {}), simulators)
+    if "selection" not in raw:
+        raise RoundConfigError("selection is missing: the rules for drawing the round's questions")
+    selection = parse_selection(raw["selection"], simulators)
+    return RoundConfig(round=round_label, worlds=entries, seed=raw["seed"], selection=selection)
 
 
 def _parse_json(data: bytes) -> Any:
