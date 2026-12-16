@@ -126,6 +126,8 @@ def submit(job: Job, env: Env, args: argparse.Namespace, job_argv: list[str], lo
             if bad := [f"{n} tasks {what}" for n, what in ((execution.failed_count, "failed"),
                                                            (execution.cancelled_count, "were cancelled")) if n]:
                 error = "; ".join(bad) + (f" ({error})" if error else "")
+        if job.after_wait is not None:  # e.g. the job's manifest, which a failed run also writes
+            job.after_wait(make_context(job.name, env, local_root, read_only=True), args)
         if job.bank_job and getattr(args, "round", None):
             from fbsim_live.status import print_round_status
 

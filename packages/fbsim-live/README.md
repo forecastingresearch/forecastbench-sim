@@ -81,7 +81,8 @@ uv run fbs --env dev status --round D          # each world of round D and the s
   or timeout, which it reports on every attempt, or an exit code other than 0 and 1); at most one email per 5
   minutes. Rerunning it updates the policy. `fbs --cloud --wait` on a job that
   writes bank folders ends with the round's worlds that are not `done`, and `status` lists them any time,
-  from any checkout (it only reads, so prod needs no merged commit).
+  from any checkout (it only reads, so prod needs no merged commit). On `curate-round` it ends with the draw's
+  result from the job's manifest, as a run here prints it (a job's `after_wait` in the registry).
 - **`clear-buckets`** deletes every object in the `private` and `public` buckets of `local` or `dev` (only those
   under the prefix, for a `bucket/prefix` entry) after you type the environment's name (`--yes` in scripts).
   It refuses every other environment. For each GCS bucket it prints how long the bucket's soft-delete policy keeps
@@ -100,7 +101,8 @@ needs a Dockerfile in `docker/` and an entry in `admin.IMAGES`.
 - **list-worlds** expands `rounds/<D>/round.json` into `rounds/<D>/world_ids.jsonl`, one
   `bank/<world_id>/world_params.json` per world and the trunk ledgers `trunks/<trunk_id>.json`, then writes
   `rounds/<D>/manifests/list-worlds.json`. It checks everything before writing: the round config (with each simulator's `report` options,
-  template ids and `quality_filter`, and an empty `interventions`), one world per
+  template ids and `quality_filter`, an empty `interventions`, and the `selection` block that `curate-round` will
+  use), one world per
   trunk in the round (spares included), and that a reused trunk's snapshot turn is after every earlier world's
   `snapshot_turn + max(horizons)`. It also rejects any world on a trunk the published paper used: those are
   listed, with where each comes from, in `fbsim_live/paper_trunks.json` (Micropolis, FreeCiv and Starsim; the
@@ -156,6 +158,44 @@ needs a Dockerfile in `docker/` and an entry in `admin.IMAGES`.
     `arms.jsonl`, `questions.jsonl`, `resolutions.jsonl` and last `manifest.json`. A failed resolve writes only
     `aux/resolve.json` with status `failed` (`fbs status`: "resolve failed"), so a rerun redoes it. It needs the
     same `--batch-size` as the continuations.
+
+- **curate-round** (one task, base image) draws the round's questions from its worlds' bank folders. It needs a
+  done `list-worlds` with the same `round.json` (a changed config is refused) and a final `manifest.json`
+  (`done`, `rejected` or `failed`) in every world of the round; otherwise it stops and lists the unfinished
+  worlds. A FreeCiv world without one whose `aux/trunk.json` or `aux/resolve.json` says `failed` counts as failed:
+  generation is over by then, and a rerun of that stage overwrites the marker, so fix such a world first if it
+  can be fixed. Rerunning after a done run writes nothing; a failed or interrupted run can be rerun.
+  1. *Worlds.* The primaries in `round.json` order, each failed or rejected one replaced by the next done spare
+     of the same simulator, in list order. It looks only at status, never at simulated content. Too few usable
+     worlds stop it: a round is never curated smaller.
+  2. *Pool.* Every candidate question of those worlds, minus binary ones with `q <= exclude.q_le` or
+     `q >= exclude.q_ge` (q of exactly 0 or 1), numeric ones whose value is the same in every continuation (the
+     numeric analogue), and conditional ones (none are drawn yet).
+  3. *Draw.* Per simulator, with `random.Random` seeded from round.json's `seed` and the simulator
+     (`DRAW_SEED_DERIVATION`); candidates are sorted by id first, so a draw is reproducible. Each question's
+     inclusion probability π is computed exactly at draw time.
+     - Micropolis: a simple random sample of `n_questions.micropolis.binary` binary and `.numeric` numeric
+       questions; π = n/N.
+     - FreeCiv: the binary count is split over the q bands (`selection.q_bands.freeciv`, each `lo < q <= hi`;
+       default: `tail` 0–0.05, five mid-range bands from 0.05 to 0.95, `mirror` 0.95–1) in proportion to
+       `band_shares` (default 300 / 150 each / 50), largest remainders first. Each band, and the numeric
+       questions, are split into cells (world, template family, horizon); a cell's subjects are its questions'
+       civilizations (`params.civ` and `params.other`; none for world-level questions). The band's count is
+       shared evenly by its cells, a cell never getting more than its number of subjects S and the rest going to
+       the larger cells; when the even share is not a whole number, each of those cells gets its floor and a simple
+       random sample of them one more. In a cell, a simple random sample of k of its S subjects, then one of each
+       chosen subject's m questions uniformly: π = E[k]/(S·m), so π summed over a cell is E[k].
+     - When a stratum has too few candidates, or a cell fewer subjects than its share, all of them are taken
+       (for FreeCiv, every subject, one question each), with a warning in the manifest; no worlds are added.
+  4. *Outputs*, all created only if absent (a rerun accepts identical files): `bank/<world_id>/used_data.json`
+     for every chosen world first (a claim held by another round stops the job; the same round's is accepted),
+     then `rounds/<D>/selection.jsonl` (every pool candidate, selected or not, with its stratum, cell, subject,
+     `N`, `k`, `k_expected`, `S`, `m` and `inclusion_prob`), `rounds/<D>/resolutions_<D>.json` (each selected
+     question's outcomes from the bank, its stratum and π) and the staged question set
+     `rounds/<D>/questions_<D>_fbs.json`. That file is built from an allowlist of question fields
+     (`curate_round.PUBLIC_FIELDS`), holds each world report once, and a `sources` block from `worlds.SOURCES`.
+     `rounds/<D>/manifests/curate-round.json` records the chosen worlds, replacements, exclusions, counts per
+     stratum, warnings, and wall time, CPU time and peak memory (`resources`).
 
 ## Tests
 

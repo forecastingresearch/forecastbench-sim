@@ -135,3 +135,26 @@ class FreecivWorld:
 
 WORLD_MODELS = {m.simulator: m for m in (MicropolisWorld, FreecivWorld)}
 KEY_FIELDS = {sim: (*m.trunk_fields, "snapshot_turn") for sim, m in WORLD_MODELS.items()}
+
+# The question set's "sources" block: what forecasters read about each simulator.
+SOURCES = {
+    "micropolis": {
+        "source_intro": (
+            "Micropolis is the open-source release of the SimCity Classic city simulator. Each world is one city run"
+            " by the simulator's engine. From the current turn on the city develops on its own: nobody builds,"
+            " demolishes or changes settings, and disasters happen at random if the report says they are enabled."
+            " A turn is one step of the engine's clock, and 48 turns make one game year. The world report describes"
+            " the city at the current turn and its history up to it. Each question asks about the city at or before"
+            " its resolution turn."),
+        "time_unit": "turn",
+        "turns_per_year": 48,
+    },
+    "freeciv": {
+        "source_intro": (
+            "FreeCiv is an open-source turn-based strategy game in the style of Civilization. Each world is one game"
+            " on the classic ruleset and a default random map, in which every civilization is played by the game's"
+            " own AI at the hard level. The world report describes the game at the current turn and its history up"
+            " to it. A turn is one game turn. Each question asks about the game at or before its resolution turn."),
+        "time_unit": "turn",
+    },
+}
