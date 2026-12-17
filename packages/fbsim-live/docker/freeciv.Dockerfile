@@ -12,6 +12,11 @@ RUN sed -i 's#^sh run.sh) \&\& \\$#runuser -u docker -- env HOME=/home/docker sh
         /docker/scripts/start-freeciv-web.sh \
     && grep -q 'runuser -u docker' /docker/scripts/start-freeciv-web.sh \
     && rm -rf /var/lib/tomcat10/webapps/data/savegames/*
+# The image's mysqld_safe pipes mysqld's log to syslog at daemon.error (50-mysqld_safe.cnf), which Cloud Run logs as
+# ERROR: about 100 lines a task. Send it to a file instead; options read later override earlier ones.
+RUN mkdir -p /var/log/mysql && chown mysql:mysql /var/log/mysql \
+    && printf '%s\n' '[mysqld_safe]' 'skip_syslog' 'log_error = /var/log/mysql/error.log' \
+        > /etc/mysql/mariadb.conf.d/99-fbs-log.cnf
 COPY packages/fbsim-live/docker/freeciv-docker-shim.sh /usr/local/bin/docker
 
 COPY --from=ghcr.io/astral-sh/uv:0.13.0 /uv /usr/local/bin/uv
