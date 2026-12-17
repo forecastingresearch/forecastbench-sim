@@ -9,7 +9,8 @@ from fbsim_live.jobs.list_worlds import bank_path, world_ids_path, world_params_
 
 def round_status(ctx: JobContext, d: str) -> list[dict]:
     """One row per world of the round, in world_ids.jsonl order; status "not generated" without a manifest
-    (FreeCiv between its stages: its aux/trunk.json, "trunk done" or "failed")."""
+    (FreeCiv between its stages: a failed aux/resolve.json, "resolve failed", else its aux/trunk.json, "trunk done"
+    or "failed")."""
     got = ctx.private.read(world_ids_path(d))
     if got is None:
         raise EnvError(f"{ctx.private.root}/{world_ids_path(d)} does not exist: run list-worlds first")
@@ -19,6 +20,9 @@ def round_status(ctx: JobContext, d: str) -> list[dict]:
         params = json.loads(params[0]) if params else {}
         manifest = ctx.private.read(bank_path(wid, "manifest.json"))
         manifest = json.loads(manifest[0]) if manifest else {}
+        if not manifest and (res := ctx.private.read(bank_path(wid, "aux/resolve.json"))) is not None:
+            manifest = json.loads(res[0])  # FreeCiv: a failed gen-freeciv-resolve
+            manifest["status"] = "resolve failed" if manifest.get("status") == "failed" else manifest.get("status")
         if not manifest and (trunk := ctx.private.read(bank_path(wid, "aux/trunk.json"))) is not None:
             manifest = json.loads(trunk[0])  # FreeCiv: between gen-freeciv-trunks and gen-freeciv-resolve
             manifest["status"] = "trunk done" if manifest.get("status") == "done" else manifest.get("status")

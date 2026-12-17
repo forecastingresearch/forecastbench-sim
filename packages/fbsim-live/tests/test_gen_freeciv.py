@@ -179,6 +179,28 @@ def test_a_failed_trunk_is_redone(tmp_path, monkeypatch, capsys):
     assert "w_test: trunk done, skipped" in capsys.readouterr().out
 
 
+def test_a_failed_resolve_is_recorded_and_redone(tmp_path, monkeypatch, capsys):
+    from fbsim_live.status import round_status
+
+    ctx, p, d = make_ctx(tmp_path), params(n=2), "2027-01-01"
+    ctx.private.write(f"rounds/{d}/world_ids.jsonl", b'"w_test"\n', expect=ANY)
+    ctx.private.write("bank/w_test/aux/trunk.json", b'{"status": "done"}', expect=ANY)
+    ctx.private.write(gf.batch_path("w_test", 0), gzip.compress(b"".join(
+        json.dumps({"index": i, "seed": i, "status": "ok", "series": series()}).encode() + b"\n" for i in range(2))),
+        expect=ANY)
+    ctx.private.write("bank/w_test/aux/snapshot.json", b"{}", expect=ANY)  # not a state: resolve fails
+    assert gf.gen_resolve(ctx, p, d, "sha", {}, 8) == "failed"
+    marker = json.loads(ctx.private.read(gf.resolve_marker("w_test"))[0])
+    assert marker["status"] == "failed" and marker["finished"] and "resources" in marker and marker["failure"]
+    assert "world w_test resolve: " in capsys.readouterr().err
+    assert gf.stage_status(ctx, "w_test") == "resolve failed"
+    assert [(r["status"], r["failure"]) for r in round_status(ctx, d)] == [("resolve failed", marker["failure"])]
+
+    ctx.private.write("bank/w_test/aux/snapshot.json", json.dumps(state()).encode(), expect=ANY)
+    assert gf.gen_resolve(ctx, p, d, "sha", {}, 8) == "done"  # the rerun redoes it; manifest.json wins
+    assert gf.stage_status(ctx, "w_test") == "done" and [r["status"] for r in round_status(ctx, d)] == ["done"]
+
+
 def fake_live(monkeypatch, tmp_path, error_of):
     """freeciv_world.live without a stack: continuation i raises error_of(i) unless it is None."""
     pytest.importorskip("freeciv_world")

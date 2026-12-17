@@ -153,8 +153,9 @@ needs a Dockerfile in `docker/` and an entry in `admin.IMAGES`.
     the numeric metrics, survival, cities, technologies and score thresholds a step above the snapshot value,
     every technology not yet known and every government; per pair: war and alliance; every great wonder not yet
     built), resolves them in every continuation that ran, applies `max_failed_continuations_share` and writes
-    `arms.jsonl`, `questions.jsonl`, `resolutions.jsonl` and last `manifest.json`. It needs the same
-    `--batch-size` as the continuations.
+    `arms.jsonl`, `questions.jsonl`, `resolutions.jsonl` and last `manifest.json`. A failed resolve writes only
+    `aux/resolve.json` with status `failed` (`fbs status`: "resolve failed"), so a rerun redoes it. It needs the
+    same `--batch-size` as the continuations.
 
 ## Tests
 

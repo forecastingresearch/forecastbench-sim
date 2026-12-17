@@ -77,6 +77,10 @@ def trunk_marker(wid: str) -> str:
     return bank_path(wid, "aux/trunk.json")
 
 
+def resolve_marker(wid: str) -> str:
+    return bank_path(wid, "aux/resolve.json")
+
+
 def batch_path(wid: str, batch: int) -> str:
     return bank_path(wid, f"aux/continuations/{batch:04d}.jsonl.gz")
 
@@ -109,12 +113,16 @@ def round_quality(ctx: JobContext, d: str) -> tuple[dict, str]:
 
 
 def stage_status(ctx: JobContext, wid: str) -> str | None:
-    """done / rejected from manifest.json, else from aux/trunk.json "trunk" (complete) or "failed", else None."""
+    """done / rejected from manifest.json, else "resolve failed" from aux/resolve.json, else from aux/trunk.json
+    "trunk" (complete) or "failed", else None."""
     m = _read_json(ctx, bank_path(wid, "manifest.json"))
     if m:
         return m.get("status")
     t = _read_json(ctx, trunk_marker(wid)) or {}
-    return {"done": "trunk", "failed": "failed"}.get(t.get("status"))
+    st = {"done": "trunk", "failed": "failed"}.get(t.get("status"))
+    if st == "trunk" and (_read_json(ctx, resolve_marker(wid)) or {}).get("status") == "failed":
+        return "resolve failed"
+    return st
 
 
 def check_settings(settings: dict) -> None:
@@ -180,7 +188,7 @@ def _reason(e: Exception) -> str:
 def gen_trunk(ctx: JobContext, params: dict, d: str, config_sha256: str, quality: dict, deadline: float) -> str:
     wid = params["world_id"]
     if (st := stage_status(ctx, wid)) is not None and st != "failed":
-        print(f"{wid}: {'trunk done' if st == 'trunk' else f'already {st}'}, skipped")
+        print(f"{wid}: {f'already {st}' if st in ('done', 'rejected') else 'trunk done'}, skipped")
         return st
     meter = ResourceMeter()
     manifest = ctx.manifest(round=d, world_id=wid, stage="trunks", config=round_config_path(d),
@@ -272,7 +280,7 @@ def gen_batch(ctx: JobContext, params: dict, b: int, indices: range, lanes: int,
     if st in ("done", "rejected"):
         print(f"{wid} batch {b}: world already {st}, skipped")
         return True
-    if st != "trunk":
+    if st not in ("trunk", "resolve failed"):
         ctx.log_failure(f"world {wid} batch {b}", f"{'trunk failed' if st else 'no trunk'}: run gen-freeciv-trunks")
         return False
     if ctx.private.read(batch_path(wid, b)) is not None:
@@ -472,7 +480,7 @@ def build_resolution(params: dict, state: dict, rows: list[dict], key: bytes, qu
 def gen_resolve(ctx: JobContext, params: dict, d: str, config_sha256: str, quality: dict, batch_size: int) -> str:
     wid = params["world_id"]
     st = stage_status(ctx, wid)
-    if st != "trunk":
+    if st not in ("trunk", "resolve failed"):
         print(f"{wid}: {st or 'no trunk yet'}, skipped")
         return st or "missing"
     meter = ResourceMeter()
@@ -493,9 +501,10 @@ def gen_resolve(ctx: JobContext, params: dict, d: str, config_sha256: str, quali
     except Exception as e:  # noqa: BLE001
         manifest.update(status="failed", failure=_reason(e), outputs=[])
     manifest["finished"], manifest["resources"] = now(), meter.usage()
-    if manifest["status"] == "failed":
+    if manifest["status"] == "failed":  # aux/resolve.json only, so a rerun redoes it
+        ctx.private.write(resolve_marker(wid), dumps(manifest), expect=ANY)
         ctx.log_failure(f"world {wid} resolve", manifest["failure"])
-    else:  # manifest.json last: a failed resolve leaves none, so it is redone
+    else:  # manifest.json last; it wins over a failed resolve's marker
         ctx.private.write(bank_path(wid, "manifest.json"), dumps(manifest), expect=ANY)
         print(f"{wid}: {manifest['status']}, {manifest.get('n_questions')} questions")
     return manifest["status"]
