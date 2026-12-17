@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import sys
+import time
 import traceback
 from pathlib import Path
 
@@ -12,6 +13,7 @@ from fbsim_live.envs import Env, EnvError, in_cloud_run
 from fbsim_live.registry import Job
 
 PROD_CONFIRMED_VAR = "FBS_PROD_CONFIRMED"  # set on a Cloud Run execution started by a confirmed prod run
+POLL_S, MAX_POLL_ERRORS = 30, 10  # waiting on an execution directly: seconds between polls, failed polls in a row
 
 
 def task_count(job: Job, env: Env, args: argparse.Namespace, local_root: str | Path) -> int:
@@ -63,6 +65,25 @@ def cloud_request(job: Job, env: Env, job_argv: list[str], tasks: int, prod_conf
     }
 
 
+def wait_execution(name: str):
+    """Poll the execution until it has a completion time; a few failed polls in a row are tolerated."""
+    from google.api_core.exceptions import GoogleAPICallError, RetryError
+    from google.cloud import run_v2
+
+    client, errors = run_v2.ExecutionsClient(), 0
+    while True:
+        try:
+            execution = client.get_execution(name=name)
+            errors = 0
+            if "completion_time" in execution:
+                return execution
+        except (GoogleAPICallError, RetryError) as e:
+            errors += 1
+            if errors >= MAX_POLL_ERRORS:
+                raise EnvError(f"cannot read {name}: {e}") from None
+        time.sleep(POLL_S)
+
+
 def submit(job: Job, env: Env, args: argparse.Namespace, job_argv: list[str], local_root: str | Path,
            wait: bool, dry_run: bool, prod_confirmed: str | None = None) -> dict:
     request = cloud_request(job, env, job_argv, task_count(job, env, args, local_root), prod_confirmed)
@@ -81,12 +102,17 @@ def submit(job: Job, env: Env, args: argparse.Namespace, job_argv: list[str], lo
             task_count=o["taskCount"])))
     print(f"submitted {request['name']} ({o['taskCount']} tasks): {op.metadata.name}")
     if wait:
-        from google.api_core.exceptions import GoogleAPICallError
+        from concurrent.futures import TimeoutError as FutureTimeout
+
+        from google.api_core.exceptions import GoogleAPICallError, RetryError
 
         try:
             execution, error = op.result(timeout=None), None  # the default gives up after 900 s
         except GoogleAPICallError as e:  # a failed execution resolves the operation with an error
             execution, error = None, f"the execution failed: {e.message}"
+        except (FutureTimeout, RetryError) as e:  # how google-api-core reports a failed poll of the operation
+            print(f"lost the operation ({type(e).__name__}: {e}); polling the execution", file=sys.stderr)
+            execution, error = wait_execution(op.metadata.name), None
         if execution is None:
             from google.cloud import run_v2
 

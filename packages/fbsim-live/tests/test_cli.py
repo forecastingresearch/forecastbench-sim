@@ -373,6 +373,38 @@ def test_cloud_wait_on_a_failed_execution_prints_its_counts(cloud_run, monkeypat
     assert "1 succeeded, 1 failed, 1 cancelled" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("lost", ["timeout", "retry"])
+def test_cloud_wait_polls_the_execution_when_the_operation_is_lost(cloud_run, monkeypatch, capsys, lost):
+    import argparse
+    from concurrent.futures import TimeoutError as FutureTimeout
+
+    from fbsim_live import runners, status
+    from google.api_core.exceptions import RetryError, ServiceUnavailable
+    from google.cloud import run_v2
+
+    done = _execution(succeeded_count=4, completion_time={"seconds": 1})
+    polls = [_execution(), ServiceUnavailable("blip"), done]
+
+    class FakeExecutionsClient:
+        def get_execution(self, name):
+            got = polls.pop(0)
+            if isinstance(got, Exception):
+                raise got
+            return got
+
+    monkeypatch.setattr(run_v2, "ExecutionsClient", FakeExecutionsClient)
+    monkeypatch.setattr(runners, "POLL_S", 0)
+    rounds = []
+    monkeypatch.setattr(status, "print_round_status", lambda ctx, d, problems_only: rounds.append(d))
+    cloud_run.operation = FakeOperation(error=FutureTimeout(
+        "Operation did not complete within the designated timeout of None seconds.") if lost == "timeout"
+        else RetryError("Deadline exceeded while polling", None))
+    job = Job(name="gen", func=lambda ctx, a: None, help="", add_args=lambda p: None, bank_job=True)
+    runners.submit(job, DEV, argparse.Namespace(round=D), ["--round", D], "unused", wait=True, dry_run=False)
+    assert not polls and rounds == [D]  # polled through a not-finished execution and a failed poll
+    assert "executions/e1: 4 succeeded, 0 failed, 0 cancelled" in capsys.readouterr().out
+
+
 def test_code_version_without_git_is_a_clean_error(monkeypatch):
     def no_git(*args):
         raise FileNotFoundError("git")
