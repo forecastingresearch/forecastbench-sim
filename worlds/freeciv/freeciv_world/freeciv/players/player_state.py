@@ -18,7 +18,6 @@ from freeciv_world.freeciv.utils.base_state import DictState
 import freeciv_world.freeciv.tech.tech_const as tech_const
 import freeciv_world.freeciv.players.player_const as player_const
 
-from freeciv_world.freeciv.players.diplomacy_state_ctrl import DiplomacyState
 from freeciv_world.freeciv.game.ruleset import RulesetCtrl
 from freeciv_world.freeciv.connectivity.client_state import ClientState
 

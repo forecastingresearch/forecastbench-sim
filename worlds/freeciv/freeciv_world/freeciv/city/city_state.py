@@ -27,7 +27,6 @@ from freeciv_world.freeciv.utils.fc_types import O_LUXURY, O_SCIENCE, O_GOLD, O_
     O_FOOD, FC_INFINITY, VUT_UTYPE, VUT_IMPROVEMENT
 
 from freeciv_world.freeciv.utils.base_state import DictState
-from freeciv_world.freeciv.utils.freeciv_logging import fc_logger
 
 FEELING_BASE = 0  # /* before any of the modifiers below */
 FEELING_LUXURY = 1  # /* after luxury */

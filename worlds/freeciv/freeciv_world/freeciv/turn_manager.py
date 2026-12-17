@@ -19,7 +19,7 @@ from typing import Dict
 import gymnasium
 
 from freeciv_world.freeciv.utils.base_controller import CivPropController
-from freeciv_world.freeciv.utils.base_action import Action, ActionList, NoActions
+from freeciv_world.freeciv.utils.base_action import ActionList
 
 from freeciv_world.freeciv.utils.freeciv_logging import fc_logger
 from freeciv_world.configs import fc_args

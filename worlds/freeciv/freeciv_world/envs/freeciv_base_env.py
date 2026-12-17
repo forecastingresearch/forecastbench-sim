@@ -16,7 +16,6 @@
 
 import os
 import json
-import traceback
 import time
 import datetime
 from fbsim_core.local import data_dir

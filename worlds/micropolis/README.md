@@ -30,12 +30,14 @@ Tests block engine launches and provider transports. Corpus tests use invented t
 
 ## Engine
 
-The engine is vendored in `MicropolisCore/`: a trimmed copy of [fdrocha/MicropolisCore](https://github.com/fdrocha/MicropolisCore) (branch `fbs`) whose upstream commit, omissions and re-vendoring steps are in `MicropolisCore/VENDORED.md`. It includes the interventions behind `run_sim.js --at` and `run_continuations.js --intervene` (forced disasters, demolishing power plants or the airport; per continuation in `run_continuations.js`) and the prebuilt engine, so running the sims needs only Node >=20 and pnpm 10.28.0 (the declared packageManager), installed once:
+The engine is vendored in `MicropolisCore/`: a trimmed copy of [fdrocha/MicropolisCore](https://github.com/fdrocha/MicropolisCore) (branch `fbs`) whose upstream commit, omissions and re-vendoring steps are in `MicropolisCore/VENDORED.md`. It includes the interventions behind `run_sim.js --at` and `run_continuations.js --intervene` (forced disasters, demolishing power plants or the airport; per continuation in `run_continuations.js`), `--game-level` (overrides the city file's difficulty level), `run_continuations.js --branch-seed-file` (continuation seeds as a list), `--city` taking a path ending in .cty (a city file on disk; `scripts/run_sim.py --cities` too) and the prebuilt engine, so running the sims needs only Node >=20 and pnpm 10.28.0 (the declared packageManager), installed once:
 
 ```sh
 cd worlds/micropolis/MicropolisCore
 pnpm install --frozen-lockfile
 ```
+
+`scripts/extract_szone_cities.py SZONE.iso OUT_DIR` writes the 251 SimCity Classic cities on the [SZONE CD-ROM](https://archive.org/details/SZONE/) as lower-case .cty files to pass as `--city`. `configs/szone/unique-populated.txt` lists the 175 of them that have people and are not a repeat of another under a second name: those whose save's census counts residents, commerce or industry, less any that, once traffic on roads is ignored, is the same save as one earlier in alphabetical order (`--list-unique-populated FILE` writes the list).
 
 Rebuilding the engine (`pnpm run build:engine`) also needs make and an activated Emscripten toolchain providing `em++`. The wheels above do not ship the engine; runners use the one in the checkout (found from the working directory for a wheel install, as for `data/`). Engine assets keep their own licenses and additional terms (`MicropolisCore/LICENSE`, `MicropolisCore/MicropolisPublicNameLicense.md`); this package grants no new rights to them.
 

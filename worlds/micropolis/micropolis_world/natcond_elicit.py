@@ -1,4 +1,4 @@
-"""Elicitation for the natural-conditional prompts, after FreeCiv's elicit_natcond_v1.py.
+"""Elicitation for the natural-conditional prompts, after FreeCiv's pipeline/run/elicit_natcond.py.
 
 Turn 1 for every question A, then turn 2 for every cell, continuing the
 conversation with that model's own turn-1 reply. One results.jsonl row per
@@ -16,6 +16,7 @@ from collections import defaultdict
 from pathlib import Path
 from types import SimpleNamespace
 
+from . import legacy_ids
 from .natcond_prompts import conversation
 from .prompting import PromptJob, run_prompts
 
@@ -57,7 +58,7 @@ class Results:
         if path.exists():
             with open(path) as f:
                 for line in f:
-                    r = json.loads(line)
+                    r = legacy_ids.record(json.loads(line))
                     self.rows[r["model"], r["arm"], r["item"]].append(r)
 
     def _rows(self, key: tuple, sha: str | None) -> list[dict]:

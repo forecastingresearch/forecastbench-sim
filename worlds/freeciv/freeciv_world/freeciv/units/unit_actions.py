@@ -26,7 +26,6 @@ from freeciv_world.freeciv.units.action_dialog import action_prob_possible, enco
 
 from freeciv_world.freeciv.map.tile import TileState
 import freeciv_world.freeciv.map.map_const as map_const
-from freeciv_world.freeciv.utils.utility import find_set_bits
 from freeciv_world.freeciv.utils.freeciv_logging import fc_logger
 import freeciv_world.freeciv.utils.fc_types as fc_types
 

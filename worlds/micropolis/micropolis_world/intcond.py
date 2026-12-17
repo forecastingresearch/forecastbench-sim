@@ -12,6 +12,7 @@ import random
 import statistics
 from collections import Counter, defaultdict
 
+from . import legacy_ids
 from .natcond import CONSEQUENCES, FAMILY, P_A_RANGE, P_GIVEN_RANGE, TEXT, _spread
 
 # Interventions in the study and their families. makeMonster is left out: the
@@ -105,7 +106,8 @@ def draw(cells: list[dict], n: int, quota: dict[str, int], seed: int) -> tuple[l
     if sum(quota.values()) != n:
         raise ValueError(f"block quotas sum to {sum(quota.values())}, not {n}")
     rng = random.Random(seed)
-    cells = sorted(cells, key=lambda c: (c["scenario_id"], c["snapshot_turn"], c["horizon"], c["qid"], c["action"]))
+    old = legacy_ids.sort_key  # orders as before the rename, so seeds draw the same cells
+    cells = sorted(cells, key=lambda c: (c["scenario_id"], c["snapshot_turn"], c["horizon"], old(c["qid"]), c["action"]))
     strata = sorted({(c["snapshot_turn"], c["horizon"]) for c in cells})
     pools = defaultdict(lambda: defaultdict(list))  # (stratum, block) -> qid -> cells
     for c in cells:
@@ -132,7 +134,7 @@ def draw(cells: list[dict], n: int, quota: dict[str, int], seed: int) -> tuple[l
 
     def take(stratum, block, want):
         by_q = pools[stratum, block]
-        templates = sorted(by_q)
+        templates = sorted(by_q, key=legacy_ids.sort_key)
         rng.shuffle(templates)
         got, i, stall = 0, 0, 0
         while got < want and templates and stall < len(templates):

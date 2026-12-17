@@ -16,7 +16,6 @@
 
 from math import floor, sqrt
 import functools
-import numpy as np
 
 from freeciv_world.freeciv.connectivity.civ_connection import CivConnection
 from freeciv_world.freeciv.game.ruleset import RulesetCtrl

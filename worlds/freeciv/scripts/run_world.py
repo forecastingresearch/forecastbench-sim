@@ -25,14 +25,10 @@ Authentication note:
 - Solution: Use fresh usernames OR clear auth table: mysql -u docker -pchangeme freeciv_web -e 'DELETE FROM auth;'
 """
 
-import sys
 import argparse
 import subprocess
 import random
 from pathlib import Path
-
-# Add src to path for world report imports
-sys.path.insert(0, str(Path(__file__).parent / 'src'))
 
 from freeciv_world.configs import fc_args
 from freeciv_world.agents import NoOpAgent
@@ -69,7 +65,7 @@ def cleanup_docker_savegames(username: str, container_name: str = 'freeciv-web')
 
 
 def main(seed: int, max_turns: int = 50, num_ai_players: int = 5, quiet: bool = False, load_game: str = "",
-         barbarians: str = ""):
+         barbarians: str = "", username: str = "", play_after_defeat: bool = False):
     # Use seed as the unique identifier for this run
     # Username requirements (from freeciv-proxy validate_username):
     # - Must be 3-31 characters long
@@ -77,10 +73,11 @@ def main(seed: int, max_turns: int = 50, num_ai_players: int = 5, quiet: bool = 
     # - Can only contain letters and numbers [a-z0-9]
     # - Cannot be "pbem"
     # Using 'seed' prefix ensures minimum 5 chars even for seed=0
-    run_id = f'seed{seed}'
+    run_id = username or f'seed{seed}'
     fc_args['username'] = run_id
     fc_args['debug.record_action_and_observation'] = True
     fc_args['max_turns'] = max_turns
+    fc_args['debug.play_after_defeat'] = play_after_defeat
     fc_args['aifill'] = num_ai_players
     if barbarians:
         fc_args['barbarians'] = barbarians
@@ -255,6 +252,17 @@ if __name__ == '__main__':
         help='Server barbarians setting, e.g. DISABLED (default: server default)'
     )
     parser.add_argument(
+        '--username',
+        type=str,
+        default="",
+        help='Player name and recording folder, [a-z][a-z0-9]{2,30} (default: seed<SEED>)'
+    )
+    parser.add_argument(
+        '--play-after-defeat',
+        action='store_true',
+        help="The server plays on to max_turns after our player's defeat, autosaving each turn (live benchmark)"
+    )
+    parser.add_argument(
         '--load_game',
         type=str,
         default="",
@@ -268,5 +276,7 @@ if __name__ == '__main__':
         num_ai_players=args.num_ai_players,
         quiet=args.quiet,
         load_game=args.load_game,
-        barbarians=args.barbarians
+        barbarians=args.barbarians,
+        username=args.username,
+        play_after_defeat=args.play_after_defeat
     ))

@@ -213,33 +213,12 @@ def gen_world_report(
     """
     if sim.log_data is None or sim.events_data is None:
         raise ValueError("Simulation data not loaded; call sim.load_from_disk() first")
-    if not 0 <= turn < len(sim.log_data):
-        raise IndexError(
-            f"turn {turn} out of range for {len(sim.log_data)} logged turns"
-        )
-    if history_freq < 1:
-        raise ValueError(f"history_freq must be >= 1, got {history_freq}")
-    if history_length == 0 or history_length < -1:
-        raise ValueError(
-            f"history_length must be -1 (unlimited) or >= 1, got {history_length}"
-        )
-
-    row = sim.log_data[turn]
-    sections = [
-        [
-            f"City: {sim.city_name}",
-            f"Disasters: {'enabled' if sim.disasters else 'disabled'}",
-        ],
-        _snapshot_section(row, report_effectiveness, censor_city_funds, report_census),
-    ]
-    if not snapshot_only:
-        sections.append(
-            _history_section(
-                sim.log_data, turn, history_freq, history_length, censor_city_funds
-            )
-        )
-    sections.append(_events_section(sim.events_data, row["tick"]))
-    report_text = "\n\n".join("\n".join(section) for section in sections)
+    report_text = render_world_report(
+        sim.log_data, sim.events_data, sim.city_name, sim.disasters, turn, history_freq,
+        snapshot_only=snapshot_only, history_length=history_length,
+        report_effectiveness=report_effectiveness, censor_city_funds=censor_city_funds,
+        report_census=report_census,
+    )
 
     # Labelled rather than suffixed by variant: what goes into a report depends
     # on more than snapshot_only (history_freq, history_length,
@@ -262,4 +241,49 @@ def gen_world_report(
         f.write(report_text)
     if status != "(unchanged)":
         print(f"gen_report: Saved world report to {report_path} {status}")
+    return report_text
+
+
+def render_world_report(
+    log_data: list[dict],
+    events_data: list[dict],
+    city_name: str,
+    disasters: bool,
+    turn: int,
+    history_freq: int,
+    *,
+    snapshot_only: bool = False,
+    history_length: int = -1,
+    report_effectiveness: bool = False,
+    censor_city_funds: bool = True,
+    report_census: bool = True,
+) -> str:
+    """The world report text as of row `turn` of `log_data`; gen_world_report's arguments, no file."""
+    if not 0 <= turn < len(log_data):
+        raise IndexError(
+            f"turn {turn} out of range for {len(log_data)} logged turns"
+        )
+    if history_freq < 1:
+        raise ValueError(f"history_freq must be >= 1, got {history_freq}")
+    if history_length == 0 or history_length < -1:
+        raise ValueError(
+            f"history_length must be -1 (unlimited) or >= 1, got {history_length}"
+        )
+
+    row = log_data[turn]
+    sections = [
+        [
+            f"City: {city_name}",
+            f"Disasters: {'enabled' if disasters else 'disabled'}",
+        ],
+        _snapshot_section(row, report_effectiveness, censor_city_funds, report_census),
+    ]
+    if not snapshot_only:
+        sections.append(
+            _history_section(
+                log_data, turn, history_freq, history_length, censor_city_funds
+            )
+        )
+    sections.append(_events_section(events_data, row["tick"]))
+    report_text = "\n\n".join("\n".join(section) for section in sections)
     return report_text

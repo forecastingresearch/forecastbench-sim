@@ -27,7 +27,7 @@ from freeciv_world.freeciv.utils.fc_types import TRUE, FALSE
 from freeciv_world.freeciv.utils.base_controller import CivPropController
 from freeciv_world.freeciv.utils.base_action import NoActions
 
-from freeciv_world.freeciv.game.info_states import GameState, ServerState
+from freeciv_world.freeciv.game.info_states import ServerState
 
 
 class OptionCtrl(CivPropController):

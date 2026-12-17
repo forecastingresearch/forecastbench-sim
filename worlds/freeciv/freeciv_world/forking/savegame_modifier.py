@@ -9,8 +9,6 @@ import csv
 import json
 import lzma
 import re
-import tempfile
-import subprocess
 from pathlib import Path
 from typing import Optional
 
@@ -75,17 +73,11 @@ class SavegameModifier:
 
         return str(output_path)
 
-    def save_uncompressed(self, output_path: str) -> str:
-        """Save without compression (for debugging)."""
-        with open(output_path, 'w') as f:
-            f.write(self.content)
-        return output_path
-
     # -------------------------------------------------------------------------
     # Player modifications
     # -------------------------------------------------------------------------
 
-    def set_player_name(self, player_id: int, name: str) -> None:
+    def set_player_name(self, player_id: int, name: str, rename_treaties: bool = False) -> None:
         """
         Set a player's name AND connection identity.
 
@@ -99,6 +91,8 @@ class SavegameModifier:
         Args:
             player_id: Player number (0-indexed)
             name: New player name / username
+            rename_treaties: Also rename the player in pending treaties (the live
+                benchmark's forks; the paper's forks ran without it).
         """
         section_start = self.content.find(f'[player{player_id}]\n')
         if section_start == -1:
@@ -109,6 +103,7 @@ class SavegameModifier:
         section_end = len(self.content) if section_end == -1 else section_end
         section = self.content[section_start:section_end]
 
+        old = re.search(r'^name="([^"]*)"', section, flags=re.MULTILINE)
         section, n_name = re.subn(
             r'^name="[^"]*"', f'name="{name}"', section, count=1, flags=re.MULTILINE)
         if n_name == 0:
@@ -125,6 +120,16 @@ class SavegameModifier:
 
         self.content = (self.content[:section_start] + section
                         + self.content[section_end:])
+        if not rename_treaties:
+            return
+        # Pending treaties name their parties by player name: rename there too, or the server drops them on load.
+        q = re.escape(old.group(1))
+        self.content = re.sub(
+            r'^(\[treaty\d+\]\n(?:(?!\[).*\n)*)',
+            lambda m: re.sub(rf'^(plr[01]=)"{q}"$', rf'\1"{name}"',
+                             re.sub(rf'^("[^"\n]*",)"{q}"(,)', rf'\1"{name}"\2', m.group(1), flags=re.M),
+                             flags=re.M),
+            self.content, flags=re.M)
 
     def set_player_gold(self, player_id: int, gold: int) -> None:
         """
@@ -410,43 +415,7 @@ class SavegameModifier:
             return int(match.group(1))
         return 0
 
-    def get_player_count(self) -> int:
-        """Count number of players in the savegame."""
-        return len(re.findall(r'\[player\d+\]', self.content))
-
     # -------------------------------------------------------------------------
     # Docker integration
     # -------------------------------------------------------------------------
 
-    def upload_to_docker(self, username: str, container_name: str = 'freeciv-web') -> str:
-        """
-        Upload modified savegame to Docker container.
-
-        Args:
-            username: FreeCiv username (determines save directory)
-            container_name: Docker container name
-
-        Returns:
-            The savegame name (without path) for use with /load command
-        """
-        # Save to temp file
-        with tempfile.NamedTemporaryFile(suffix='.sav.xz', delete=False) as f:
-            temp_path = f.name
-
-        self.save(temp_path)
-
-        # Determine docker path
-        savegame_name = self.savegame_path.name
-        docker_path = f'/var/lib/tomcat10/webapps/data/savegames/{username}/{savegame_name}'
-
-        # Copy to container
-        subprocess.run(
-            ['docker', 'cp', temp_path, f'{container_name}:{docker_path}'],
-            check=True
-        )
-
-        # Clean up temp file
-        Path(temp_path).unlink()
-
-        # Return the savegame name (without extension) for /load command
-        return savegame_name.replace('.sav.xz', '')

@@ -15,7 +15,6 @@
 import copy
 
 import gymnasium
-import numpy as np
 
 from freeciv_world.freeciv.connectivity.civ_connection import CivConnection
 from freeciv_world.freeciv.connectivity.client_state import ClientState

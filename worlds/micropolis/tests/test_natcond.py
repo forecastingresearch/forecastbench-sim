@@ -32,7 +32,7 @@ def test_every_question_has_a_family():
 
 
 def test_blocks():
-    assert block_of("A1", "B2") == "mechanical"  # one earthquake vs two or more
+    assert block_of("A1", "A18") == "mechanical"  # one earthquake vs two or more
     assert block_of("A7", "A7") == "mechanical"  # same question, earlier horizon
     assert block_of("A3", "A5") == "irrelevant"  # flood vs airplane crash
     assert block_of("A13", "A1") == "inferential"  # earthquake revealed, rubble asked
@@ -40,7 +40,7 @@ def test_blocks():
     assert block_of("A1", "A13") is None  # rubble revealed, earthquake asked: reverse direction
     assert block_of("A12", "A3") is None  # pollution fits no block
     assert block_of("A14", "A1") is None  # burning: too weak to ask in the inferential block
-    assert block_of("A14", "B4") == "mechanical"  # but still mechanical with its own family
+    assert block_of("A14", "A20") == "mechanical"  # but still mechanical with its own family
 
 
 def test_candidate_truth_and_requirements():
@@ -85,7 +85,7 @@ def pool(cities=6):
     cells = []
     for i in range(cities):
         yes = {240: {q: range(100 + 20 * k, 500 + 20 * k) for k, q in enumerate(["A13", "A15", "A7", "A1", "A3"])},
-               144: {q: range(250, 600) for q in ["A1", "A2", "A3", "A5", "A13", "A15", "A7", "B4"]}}
+               144: {q: range(250, 600) for q in ["A1", "A2", "A3", "A5", "A13", "A15", "A7", "A20"]}}
         cells += candidate_cells(lines(yes, sid=f"city{i}_disasters_seed42"), H)
     return cells
 

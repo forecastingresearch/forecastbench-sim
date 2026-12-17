@@ -24,6 +24,7 @@ from pathlib import Path
 
 import json5
 
+from micropolis_world import legacy_ids
 from micropolis_world import module_globals as g
 
 
@@ -68,7 +69,7 @@ def main() -> None:
 
     prompts = args.prompts or g.DATA_DIR / args.study / f"{args.study}_400_seed42_prompts.jsonl"
     with open(prompts) as f:
-        rows = [json.loads(line) for line in f]
+        rows = [legacy_ids.record(json.loads(line)) for line in f]
     jobs = {"t1": [r for r in rows if r["arm"] == "t1"], "t2": [r for r in rows if r["arm"] == "t2"]}
     if args.limit:
         keep = {j["question_id"] for j in jobs["t1"][: args.limit]}

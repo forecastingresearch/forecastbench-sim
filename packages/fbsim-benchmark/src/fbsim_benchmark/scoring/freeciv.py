@@ -1,4 +1,4 @@
-"""Verbatim numerical functions from Jaeho's score_v2.py."""
+"""Verbatim numerical functions from Jaeho's score.py (worlds/freeciv/pipeline/run/score.py)."""
 import numpy as np
 import math
 TAU = np.array([.05, .25, .5, .75, .95]); EPS = 1e-3

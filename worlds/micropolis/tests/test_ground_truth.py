@@ -30,8 +30,8 @@ from micropolis_world.ground_truth import (
 )
 
 CITY = "kyoto"
-S = 96  # snapshot turn; >= one year so B8's baseline window is non-empty
-H = 96  # producer horizon; each tested horizon spans a yearly checkpoint (B8)
+S = 96  # snapshot turn; >= one year so A24's baseline window is non-empty
+H = 96  # producer horizon; each tested horizon spans a yearly checkpoint (A24)
 SHORT, LONG = 48, 96
 HORIZONS = [SHORT, LONG]
 
@@ -127,7 +127,7 @@ def test_counts_per_horizon():
     # Seed 2's population halves by S+H: A7 and A8 at the long horizon only.
     assert result.yes[SHORT]["A7"] == 0 and result.yes[LONG]["A7"] == 1
     assert result.yes[LONG]["A8"] == 1
-    assert result.yes[LONG]["B2"] == 0
+    assert result.yes[LONG]["A18"] == 0
 
 
 def test_values_per_horizon_in_seed_order():
@@ -296,7 +296,7 @@ def test_load_truths(tmp_path, monkeypatch):
             "snapshot_turn": S,
             "horizon": h,
         }
-        for qid in ("A1", "B1")
+        for qid in ("A1", "A17")
         for h in HORIZONS
     ]
     truths = load_truths(corpus)

@@ -40,7 +40,6 @@ from freeciv_world.freeciv.tech.tech_ctrl import TechCtrl
 from freeciv_world.freeciv.utils.fc_events import E_UNDEFINED, E_BAD_COMMAND, E_SCRIPT, E_GAME_END, E_DESTROYED, E_DIPLOMACY, E_SETTING, E_CONNECTION
 from freeciv_world.freeciv.utils.fc_types import packet_nation_select_req, packet_player_phase_done, packet_chat_msg_req
 from freeciv_world.freeciv.utils.utility import clean_html
-from freeciv_world.freeciv.utils.civ_monitor import CivMonitor
 from freeciv_world.freeciv.utils.freeciv_logging import fc_logger
 
 from freeciv_world.freeciv.turn_manager import TurnManager
@@ -50,6 +49,11 @@ from freeciv_world.exception import BeginTurnTimeoutException
 
 MAX_REQUESTS = 1
 SLEEP_TIME = 1
+
+
+def dead_at_turn_start(play_after_defeat: bool, autogame: bool, my_player: dict | None) -> bool:
+    """Whether to hand the game to the server at a turn's start: our player is dead (e.g. in a loaded game)."""
+    return play_after_defeat and not autogame and my_player is not None and my_player.get('is_alive') is False
 
 
 class CivController(CivPropController):
@@ -107,6 +111,7 @@ class CivController(CivPropController):
         self.game_saving_time_range = []
         self.game_is_over = False
         self.game_is_end = False
+        self.autogame = False  # our player is defeated and the server plays on alone (play_after_defeat)
         # Store whether the final game_over message is received
         self.game_over_msg_final = False
         self.game_score = None
@@ -126,6 +131,7 @@ class CivController(CivPropController):
         self.game_saving_time_range = []
         self.game_is_over = False
         self.game_is_end = False
+        self.autogame = False
         # Store whether the final game_over message is received
         self.game_over_msg_final = False
         self.game_score = None
@@ -141,6 +147,7 @@ class CivController(CivPropController):
 
         # Monitor
         if self.visualize:
+            from freeciv_world.freeciv.utils.civ_monitor import CivMonitor  # needs the screenshots extra (selenium)
             self.monitor = CivMonitor(self.host, self.username, self.client_port,
                                       global_view=fc_args['debug.global_view_screenshot'])
 
@@ -326,26 +333,6 @@ class CivController(CivPropController):
 
         return False
     
-    def get_assistant_action(self):
-        my_player_id = self.player_ctrl.my_player_id
-        if len(self.unit_ctrl.assistant) == 0:
-            packet = {
-                'pid': 261, 
-                'playerno': self.player_ctrl.my_player_id
-            }
-            fc_logger.info(packet)
-            self.ws_client.send_request(
-                packet, 
-                (262, self.player_ctrl.my_player_id)
-            )
-            self.lock_control()
-
-        if len(self.unit_ctrl.assistant) == 0:
-            return
-
-        action = self.unit_ctrl.assistant.pop(0)
-        return action
-
     def maybe_grant_control_to_player(self):
         """
         Check whether the player is ready to act. If true, the controller should stop the WebSocket loop and grant control to the player.
@@ -486,6 +473,8 @@ class CivController(CivPropController):
         if self.game_is_over or self.game_is_end:
             return True
         # FIXME: check victory conditions.
+        if fc_args['debug.play_after_defeat']:
+            return False
         _terminated = self.my_player_is_defeated()
         if _terminated:
             fc_logger.info(
@@ -782,15 +771,6 @@ class CivController(CivPropController):
 
         self.ws_client.send_request(packet)
 
-    def change_ruleset(self, to):
-        # """Change the ruleset to"""
-
-        # send_message("/rulesetdir " + to)
-        # // reset some ruleset defined settings.
-        # send_message("/set nationset all")
-        # submit_nation_choice(chosen_nation, choosing_player)
-        raise Exception("Not implemented")
-
     def handle_early_chat_msg(self, packet):
         """
         Handle an early message packet. Thease have format like other chat
@@ -870,6 +850,9 @@ class CivController(CivPropController):
         elif event == E_SCRIPT:
             self.parse_script_message(message)
         # When AI is destroyed, we also receive E_DESTROYED event. So we need to check whether we are defeated.
+        elif event == E_DESTROYED and fc_args['debug.play_after_defeat'] and self.my_player_is_defeated():
+            if not self.autogame:
+                self.hand_game_to_server('Our player is defeated')
         elif (event == E_GAME_END) or (event == E_DESTROYED and self.my_player_is_defeated()):
             self.game_is_end = True
         elif ('game is over' in message.lower() or 'game ended' in message.lower()):
@@ -947,12 +930,26 @@ class CivController(CivPropController):
     def handle_unknown_research_msg(self, packet):
         fc_logger.debug(packet)
 
+    def hand_game_to_server(self, why: str):
+        """play_after_defeat: the server, which advances turns only for an alive connected human, plays on alone
+        to max_turns, autosaving at each turn's start as <user>_T<turn>_auto in the savegames root."""
+        self.autogame = True
+        user = self.clstate.username
+        fc_logger.warning(f'{why}: the server plays on alone')
+        for cmd in ('/set autosaves TURN', f'/set savename {user}_T%T_auto',
+                    f"/set endturn {fc_args['max_turns']}", '/set timeout -1'):
+            self.ws_client.send_message(cmd)
+
     def handle_begin_turn(self, packet):
         if self.ws_client.begin_turn_timeout_handle != None:
             self.ws_client.get_ioloop().remove_timeout(
                 self.ws_client.begin_turn_timeout_handle)
             fc_logger.debug('Remove begin_turn_time_out callback.')
             self.ws_client.begin_turn_timeout_handle = None
+
+        me = self.player_ctrl.players.get(self.player_ctrl.my_player_id)
+        if dead_at_turn_start(fc_args['debug.play_after_defeat'], self.autogame, me):
+            self.hand_game_to_server('Our player is dead')
 
         """Handle signal from server to start turn"""
         if self.turn_manager.turn <= fc_args['max_turns'] and fc_args['debug.autosave']:

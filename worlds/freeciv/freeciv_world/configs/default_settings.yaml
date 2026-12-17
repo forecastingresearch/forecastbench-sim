@@ -68,7 +68,6 @@ debug:
 
   # Take screenshots during playing.
   # *wait_for_observer* flag should be set to *True* if enable screenshots.
-  # You can exec 'update_javascript_for_clean_screenshot' command first for generating more clean screenshots.
   # **Warning**: generates many log files if True. Turned off by default.
   take_screenshot: False
   global_view_screenshot: True
@@ -87,6 +86,9 @@ debug:
   autosave: True
   # If true, will save the game when using KeyboardInterrupt. Note that when using this, we should disable autosave. Otherwise, the game will be saved in the beginning of every turn and cannot be saved again when KeyboardInterrupt.
   interrupt_save: False
+  # If true, once our player is dead (defeated, or already dead in a loaded game) hand the game to the server: it
+  # autosaves each turn as <user>_T<turn>_auto, plays alone (timeout -1) and stops at endturn = max_turns.
+  play_after_defeat: False
   # Password used to login to the Freeciv-web account.
   password: civrealm
   # load_game: "testcontroller_T230_2023-09-08-09_14"

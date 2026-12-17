@@ -48,14 +48,11 @@ Example usage (single fork per process):
     result = manager.run_fork(baseline, end_turn=100)
 """
 
-import shutil
 import subprocess
 import tempfile
 import time
-import os
 import random
-import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -67,7 +64,6 @@ from freeciv_world.forking.savegame_modifier import SavegameModifier
 from freeciv_world.freeciv.utils.port_utils import Ports
 from freeciv_world.world_reports.utils.savegame_parser import (
     download_all_savegames_from_docker,
-    decompress_savegame_content,
 )
 
 
@@ -81,6 +77,7 @@ class Fork:
     output_dir: str
     username: str  # For Docker paths and game identification
     reseed: bool = True  # Clear the saved RNG state when no rng_seed mod is given
+    play_after_defeat: bool = False  # The live benchmark's forks: see create_fork
 
 
 @dataclass
@@ -167,6 +164,8 @@ class ForkManager:
         modifications: List[dict],
         fork_name: str,
         reseed: bool = True,
+        username: Optional[str] = None,
+        play_after_defeat: bool = False,
     ) -> Fork:
         """Create a fork definition from a checkpoint.
 
@@ -183,6 +182,10 @@ class ForkManager:
             reseed: If no rng_seed mod is given, clear the fork's saved RNG
                     state so the engine reseeds freshly. Pass False to keep
                     the recording's saved RNG state instead.
+            username: The fork's player name (default seed<base>fork<name>).
+            play_after_defeat: The live benchmark's forks: the server plays on to
+                    end_turn after player 0's defeat, and player 0 is renamed in
+                    pending treaties too. The paper's forks ran without it.
 
         Returns:
             Fork object
@@ -196,7 +199,7 @@ class ForkManager:
         # Note: username CANNOT contain underscores - Freeciv extracts host_name
         # from savegame filename by splitting on '_', so underscores in username
         # will break the load_game authentication.
-        username = f"seed{self.base_seed}fork{fork_name}"
+        username = username or f"seed{self.base_seed}fork{fork_name}"
 
         # Create output directory for this fork
         output_dir = str(self.base_dir.parent / username)
@@ -209,6 +212,7 @@ class ForkManager:
             output_dir=output_dir,
             username=username,
             reseed=reseed,
+            play_after_defeat=play_after_defeat,
         )
 
         self.forks.append(fork)
@@ -222,8 +226,8 @@ class ForkManager:
     ) -> None:
         """Apply a list of modification dicts to a SavegameModifier.
 
-        This is THE single mod-application path (used by both
-        _apply_modifications and run_fork). It is strict: an unknown
+        This is the single mod-application path (used by run_fork).
+        It is strict: an unknown
         modification type raises instead of being silently dropped —
         a silently-dropped `rng_seed` mod is how fork ensembles previously
         collapsed to a point mass.
@@ -253,31 +257,6 @@ class ForkManager:
         # a fresh seed on load.
         if reseed and not any(mod.get("type") == "rng_seed" for mod in modifications):
             modifier.clear_rng_state()
-
-    def _apply_modifications(
-        self,
-        savegame_path: str,
-        modifications: List[dict],
-        output_path: str,
-        reseed: bool = True,
-    ) -> str:
-        """Apply modifications to a savegame and save to new location.
-
-        Args:
-            savegame_path: Path to original savegame
-            modifications: List of modifications to apply
-            output_path: Where to save the modified savegame
-            reseed: See create_fork
-
-        Returns:
-            Path to modified savegame
-        """
-        modifier = SavegameModifier(savegame_path)
-        self._apply_mods(modifier, modifications, reseed)
-
-        # Save to output path
-        modifier.save(output_path)
-        return output_path
 
     def _cleanup_docker_savegames(
         self,
@@ -390,7 +369,7 @@ class ForkManager:
                 # rename+/take+double-/aitoggle dance wiped player0's AI
                 # research goal (goal_name=A_UNSET).
                 modifier = SavegameModifier(fork.base_savegame_path)
-                modifier.set_player_name(0, fork.username)
+                modifier.set_player_name(0, fork.username, rename_treaties=fork.play_after_defeat)
                 self._apply_mods(modifier, fork.modifications, fork.reseed)
                 modifier.save(str(temp_savegame))
 
@@ -406,6 +385,7 @@ class ForkManager:
                 fc_args["debug.load_game"] = savegame_load_name
                 fc_args["debug.record_action_and_observation"] = True
                 fc_args["max_turns"] = end_turn
+                fc_args["debug.play_after_defeat"] = fork.play_after_defeat
 
                 # Seed random for consistency
                 random.seed(self.base_seed)
@@ -440,34 +420,6 @@ class ForkManager:
                     observations, reward, terminated, truncated, info = env.step(action)
                     final_turn = info.get("turn", final_turn)
                     done = terminated or truncated
-
-                # fbsim v3 (2026-09-02): if the observer's player was eliminated before
-                # end_turn the env terminates, but the server keeps advancing the
-                # remaining AI players and autosaving every turn. Wait for the server
-                # to reach end_turn so the per-turn savegames (the only truth we use)
-                # cover the whole horizon instead of truncating the future.
-                if final_turn < end_turn and os.environ.get("FBSIM_WAIT_SERVER_END") == "1":
-                    import glob as _glob
-                    sg_dir = os.path.join("/var/lib/tomcat10/webapps/data/savegames", fork.username)
-                    wait_s = int(os.environ.get("FBSIM_WAIT_SERVER_END_S", "1200"))
-                    deadline = time.time() + wait_s
-                    print(f"Observer terminated at turn {final_turn} < {end_turn}; waiting up to {wait_s}s for server saves to reach T{end_turn}")
-                    last = -1
-                    while time.time() < deadline:
-                        saves = _glob.glob(os.path.join(sg_dir, f"{fork.username}_T*"))
-                        turns = []
-                        for sv in saves:
-                            m = re.search(r"_T(\d+)_", os.path.basename(sv))
-                            if m:
-                                turns.append(int(m.group(1)))
-                        cur = max(turns) if turns else -1
-                        if cur != last:
-                            print(f"  server savegames reach T{cur}", flush=True)
-                            last = cur
-                        if cur >= end_turn:
-                            final_turn = cur
-                            break
-                        time.sleep(10)
 
                 # Extract final player states
                 player_states = self._extract_player_states(env)

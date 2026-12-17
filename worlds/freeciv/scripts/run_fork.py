@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Run game forks from a checkpoint with modifications.
 
-This script runs forks from an existing game recording. Use
-generate_conditional_results.py afterward to generate conditional questions.
+The replay fleet calls it once per replay (pipeline/fleet/pod_bundle/fork_one.sh).
 
 Usage:
     # Run baseline (no modifications) from turn 60 to 100
@@ -52,10 +51,13 @@ _parser.add_argument("--modification", "-m", action="append", dest="modification
 _parser.add_argument("--compare", action="store_true")
 _parser.add_argument("--fork-name", type=str, default=None)
 _parser.add_argument("--recording-dir", type=str, default=None)
+_parser.add_argument("--username", type=str, default=None,
+                     help="the fork's player name, [a-z][a-z0-9]{2,30} (default: seed<base>fork<name>); with --compare,"
+                          " the baseline keeps its default")
+_parser.add_argument("--play-after-defeat", action="store_true",
+                     help="the live benchmark's forks: the server plays on to the end turn after player 0's defeat,"
+                          " and player 0 is renamed in pending treaties too")
 _pre_args, _ = _parser.parse_known_args()
-
-# Add src to path
-sys.path.insert(0, str(Path(__file__).parent.parent / 'src'))
 
 # Now import freeciv_world (this will parse its own config args)
 from freeciv_world.forking import ForkManager
@@ -222,7 +224,8 @@ def main():
         baseline = manager.create_fork(
             checkpoint_turn=args.checkpoint_turn,
             modifications=[],
-            fork_name="baseline"
+            fork_name="baseline",
+            play_after_defeat=args.play_after_defeat,
         )
         forks_to_run.append(baseline)
         print(f"  Output: {baseline.output_dir}")
@@ -232,7 +235,9 @@ def main():
         modified = manager.create_fork(
             checkpoint_turn=args.checkpoint_turn,
             modifications=modifications,
-            fork_name=fork_name
+            fork_name=fork_name,
+            username=args.username,
+            play_after_defeat=args.play_after_defeat,
         )
         forks_to_run.append(modified)
         print(f"  Output: {modified.output_dir}")
@@ -242,7 +247,9 @@ def main():
         baseline = manager.create_fork(
             checkpoint_turn=args.checkpoint_turn,
             modifications=[],
-            fork_name="baseline"
+            fork_name="baseline",
+            username=args.username,
+            play_after_defeat=args.play_after_defeat,
         )
         forks_to_run.append(baseline)
         print(f"  Output: {baseline.output_dir}")
@@ -290,6 +297,10 @@ def main():
                     for pid, val in sorted(values.items()):
                         print(f"  {fork_name} / Player {pid}: {val}")
 
+    failed = [name for name, result in results.items() if not result.success]
+    if failed:
+        print(f"\nfailed forks: {', '.join(failed)}", file=sys.stderr)
+        return 1
     return 0
 
 

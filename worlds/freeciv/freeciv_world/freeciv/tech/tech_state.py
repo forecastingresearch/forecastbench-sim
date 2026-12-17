@@ -16,14 +16,13 @@
 import numpy as np
 from gymnasium.spaces import Box, Dict, Discrete, Tuple
 
-from freeciv_world.freeciv.utils.base_state import PlainState, DictState
+from freeciv_world.freeciv.utils.base_state import DictState
 from freeciv_world.freeciv.utils.fc_types import RPT_CERTAIN
 from freeciv_world.freeciv.tech.reqtree import reqtree, reqtree_multiplayer, reqtree_civ2civ3
 from freeciv_world.freeciv.tech.req_info import ReqInfo
 from freeciv_world.freeciv.tech import tech_helpers
 from freeciv_world.freeciv.game.ruleset import RulesetCtrl
 from freeciv_world.freeciv.players.player_ctrl import PlayerCtrl
-from freeciv_world.freeciv.utils.freeciv_logging import fc_logger
 
 
 class TechState(DictState):

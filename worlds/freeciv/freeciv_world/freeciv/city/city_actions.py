@@ -22,9 +22,8 @@ from freeciv_world.freeciv.map.map_ctrl import MapCtrl
 from freeciv_world.freeciv.utils.base_action import Action, ActionList
 from freeciv_world.freeciv.utils.fc_types import (packet_city_make_specialist, packet_city_change_specialist,
                                              packet_city_make_worker, packet_city_buy, packet_city_sell,
-                                             packet_city_change, VUT_UTYPE, VUT_IMPROVEMENT, packet_city_refresh)
+                                             packet_city_change, VUT_UTYPE, VUT_IMPROVEMENT)
 from freeciv_world.freeciv.map.map_ctrl import CityTileMap
-import freeciv_world.freeciv.players.player_const as player_const
 
 MAX_LEN_WORKLIST = 64
 MAX_SPECIALISTS = 20

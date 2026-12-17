@@ -13,7 +13,6 @@
 # You should have received a copy of the GNU General Public License along
 # with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-from BitVector.BitVector import BitVector
 
 from freeciv_world.freeciv.connectivity.civ_connection import CivConnection
 from freeciv_world.freeciv.game.options_ctrl import OptionCtrl
@@ -26,9 +25,9 @@ from freeciv_world.freeciv.players.player_ctrl import PlayerCtrl
 from freeciv_world.freeciv.utils.base_controller import CivPropController
 from freeciv_world.freeciv.units.spacerace import SpaceCtrl
 from freeciv_world.freeciv.units.action_dialog import action_prob_possible
-from freeciv_world.freeciv.utils.fc_types import O_FOOD, O_SHIELD, O_GOLD, ACTION_SPY_INCITE_CITY, ACTION_SPY_INCITE_CITY_ESC, \
+from freeciv_world.freeciv.utils.fc_types import ACTION_SPY_INCITE_CITY, ACTION_SPY_INCITE_CITY_ESC, \
     ACTION_UPGRADE_UNIT, ACTION_COUNT, ACTION_SPY_BRIBE_UNIT, ACT_DEC_ACTIVE, ACT_DEC_NOTHING, \
-    ACT_DEC_PASSIVE, packet_unit_get_actions, packet_unit_sscs_set, \
+    ACT_DEC_PASSIVE, packet_unit_sscs_set, \
     USSDT_UNQUEUE, USSDT_QUEUE, ACTION_FOUND_CITY
 
 from freeciv_world.freeciv.game.game_ctrl import IDENTITY_NUMBER_ZERO
@@ -297,11 +296,7 @@ class UnitCtrl(CivPropController):
           Handle the response the a request asking what buildings a potential
           victim of targeted sabotage city victim.
         """
-        popup_sabotage_dialog(self.find_unit_by_number(packet['diplomat_id']),
-                              self.city_ctrl.find_city_by_number(
-                                  packet['city_id']),
-                              BitVector(bitlist=packet['improvements']),
-                              packet['action_id'])
+        fc_logger.info(f"city sabotage list for unit {packet['diplomat_id']} ignored (no dialog in this client)")
 
     def handle_unit_info(self, packet):
         self.handle_unit_packet_common(packet)
@@ -488,7 +483,7 @@ class UnitCtrl(CivPropController):
                     "Bad target unit (" + target_id + ") in unit action answer.")
                 return
             else:
-                popup_bribe_dialog(actor_unit, target_unit, cost, action_type)
+                fc_logger.info(f"bribe offer ({cost} gold) ignored (no dialog in this client)")
                 return
         elif (action_type == ACTION_SPY_INCITE_CITY
               or action_type == ACTION_SPY_INCITE_CITY_ESC):
@@ -497,7 +492,7 @@ class UnitCtrl(CivPropController):
                     "Bad target city (" + target_id + ") in unit action answer.")
                 return
             else:
-                popup_incite_dialog(actor_unit, target_city, cost, action_type)
+                fc_logger.info(f"incite offer ({cost} gold) ignored (no dialog in this client)")
                 return
         elif action_type == ACTION_UPGRADE_UNIT:
             if target_city is None:
@@ -505,8 +500,7 @@ class UnitCtrl(CivPropController):
                     "Bad target city (" + target_id + ") in unit action answer.")
                 return
             else:
-                popup_unit_upgrade_dlg(
-                    actor_unit, target_city, cost, action_type)
+                fc_logger.info(f"upgrade offer ({cost} gold) ignored (no dialog in this client)")
                 return
 
         elif action_type == ACTION_COUNT:

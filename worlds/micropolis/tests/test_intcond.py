@@ -32,7 +32,7 @@ def test_blocks():
     assert block_of("makeEarthquake", "A2") == "null"  # tornado
     assert block_of("makeEarthquake", "A13") == "damage"  # rubble
     assert block_of("makeEarthquake", "A5") == "damage"  # plane crash: airport damage
-    assert block_of("makeFire", "B4") == "same-family"
+    assert block_of("makeFire", "A20") == "same-family"
     assert block_of("makeFire", "A14") == "damage"  # burning tile at the horizon
     assert block_of("demolishAirport", "A5") == "infrastructure"
     assert block_of("demolishPowerPlants", "A6") == "infrastructure"  # unpowered seaport

@@ -204,8 +204,8 @@
     "path": "MicropolisCore",
     "repository": "https://github.com/fdrocha/MicropolisCore",
     "branch": "fbs",
-    "commit": "4ba571dd9a571e674c919b17a5577ff61fbffe2c",
+    "commit": "0720ad95ee0ac3ac7a2aa3ea4b3b25c393599727",
     "details": "MicropolisCore/VENDORED.md",
-    "validation": "reproduces byte-for-byte all cached trunk logs/events in data/micropolis/runs and sampled natural and interventional continuations (November 10, 2026)"
+    "validation": "reproduces byte-for-byte all cached trunk logs/events in data/micropolis/runs and sampled natural and interventional continuations (November 10, 2026, at 4ba571d); at 5bccfe8 (December 10, 2026; adds --game-level and --branch-seed-file, inactive by default) recomputed the kobe T960 and haight T1440 ground truth (1,000 continuations, all horizons) identical; at 614f118 (December 15, 2026; adds --city-file, inactive by default) haight run_sim (960 turns, tornado at 480) and run_continuations (S 1440, H 480, 50 seeds, fire) output byte-identical to 5bccfe8; at 0720ad9 (December 15, 2026; --city takes a path ending in .cty instead of --city-file) the same runs plus kobe run_sim (960 turns) byte-identical to 5bccfe8"
   }
 }
