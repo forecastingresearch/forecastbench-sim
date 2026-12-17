@@ -83,8 +83,10 @@ def image_exists(ref: str) -> bool:
     if r.returncode == 0:
         return True
     package = ref.rpartition(":")[0].rsplit("/", 1)[-1]  # fbs-<image>
-    if "MANIFEST_UNKNOWN" in r.stderr or (package in r.stderr and "not found" in r.stderr.lower()
-                                          and "repository" not in r.stderr.lower()):
+    first = (r.stderr.strip().splitlines() or [""])[0]  # later lines can be help text naming REPOSITORY-ID
+    low = first.lower()
+    if ("MANIFEST_UNKNOWN" in first or "image not found" in low  # the latter: gcloud 595 ("Image not found.")
+            or (package in first and "not found" in low and "repository" not in low)):
         return False  # this image or tag is missing; anything else (repository, rights, network) is an error
     raise EnvError(f"cannot tell whether {ref} exists:\n{r.stderr.strip()}")
 

@@ -17,6 +17,12 @@ DEV = Env(name="dev", kind="gcp", buckets={"private": "p", "public": "q"}, proje
 PROD = Env(name="prod", kind="gcp", buckets={"private": "pp", "public": "pq"}, project="proj", region="us-central1",
            id_key_secret="projects/proj/secrets/k2/versions/1", service_account="sa2", image_repo="reg/proj/fbs")
 MISSING = 'ERROR: MANIFEST_UNKNOWN: Failed to fetch "abc123"'  # gcloud describing a tag that does not exist
+GCLOUD_595_MISSING = """ERROR: (gcloud.artifacts.docker.images.describe) Image not found.
+
+A valid container image can be referenced by tag or digest, has the format of
+  LOCATION-docker.pkg.dev/PROJECT-ID/REPOSITORY-ID/IMAGE:tag
+  LOCATION-docker.pkg.dev/PROJECT-ID/REPOSITORY-ID/IMAGE@sha256:digest
+"""  # gcloud 595.0.0, the same missing tag: help text below the error
 
 
 class FakeGcloud:
@@ -105,6 +111,7 @@ def test_deployed_jobs_read_their_env_from_the_job(monkeypatch, tmp_path):
 @pytest.mark.parametrize("stderr, missing", [
     (MISSING, True),
     ("ERROR: (gcloud.artifacts.docker.images.describe) Image 'reg/proj/fbs/fbs-base:abc123' not found", True),
+    (GCLOUD_595_MISSING, True),
     ('ERROR: NOT_FOUND: Repository "fbs" not found', False),
     ("ERROR: PERMISSION_DENIED: Permission denied on resource (or it may not exist)", False),
     ("ERROR: There was a problem refreshing your current auth tokens: not found", False),
