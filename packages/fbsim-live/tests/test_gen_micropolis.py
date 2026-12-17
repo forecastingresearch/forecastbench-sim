@@ -52,19 +52,30 @@ def test_round_config_knows_every_template():
                        "report": {"censor_funds": False}})
 
 
-def test_binary_criteria_name_the_window_or_the_turn():
+def test_binary_criteria_state_their_own_condition():
     from micropolis_world.binary_questions import QUESTIONS
 
     text = {q.qid: q.text for q in QUESTIONS}
-    assert gm.STATE_TEMPLATES | gm.CHECKPOINT_TEMPLATES <= set(text)
+    assert set(gm.EVENT_CRITERIA) | set(gm.STATE_CRITERIA) == set(text)
+    assert not set(gm.EVENT_CRITERIA) & set(gm.STATE_CRITERIA)
     for qid, q in text.items():
         c = gm.resolution_criteria({"type": "binary", "qid": qid}, 1200, 1344)
-        if qid in gm.STATE_TEMPLATES:
-            assert "at turn {HORIZON}" in q and "end of turn 1344" in c and "turn 1200" in c
-        elif qid in gm.CHECKPOINT_TEMPLATES:
-            assert "yearly checkpoint" in q and "yearly checkpoint" in c
+        assert "this" not in c.split() and c.endswith("otherwise No.") and "{" not in c
+        if qid in gm.EVENT_CRITERIA:
+            assert "between the current turn and turn {HORIZON}" in q and "in turns 1201 to 1344, inclusive" in c
+        elif "yearly checkpoint" in q:
+            assert "(turns 1248, 1296 and 1344)" in c
         else:
-            assert "between the current turn and turn {HORIZON}" in q and "turns 1201 to 1344" in c
+            assert "at turn {HORIZON}" in q and "end of turn 1344" in c
+    a24 = gm.resolution_criteria({"type": "binary", "qid": "A24"}, 96, 192)
+    assert "(turns 144 and 192)" in a24 and "after turn 0 (turns 48 and 96)" in a24
+    assert '"Major earthquake reported!" at least twice' in gm.resolution_criteria(
+        {"type": "binary", "qid": "A18"}, 96, 192)
+
+
+def test_numeric_criteria_name_the_metric():
+    c = gm.resolution_criteria({"type": "numeric", "metric": "trafficAverage"}, 96, 192)
+    assert c == "Resolves to the average traffic at the end of turn 192, as recorded by the Micropolis engine."
 
 
 def test_candidate_templates():

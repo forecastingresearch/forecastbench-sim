@@ -35,7 +35,7 @@ GOLDEN = {
         "aux/continuation_series.jsonl.gz": "4e5ccbc24c136cfae7437f0a83a205b56912a53e2dbacb7dd54c110d90a81077",
         "aux/trunk_events.jsonl.gz": "6faf58f643404856bb7446df948b422cb96ef148b1c433e882a1fb36a0aff439",
         "aux/trunk_log.jsonl.gz": "5b316692321ac094d25e9efe76e3e803254e9213724841eaa8fbd5ebbbe78b71",
-        "questions.jsonl": "6124f5519cc74176f0754e6c37c44068b5d4684d6bebf9c26ad3d07f5268726b",
+        "questions.jsonl": "b3c0e8dbed5fe2367f38743bad59be04b299989822162a237a126b07c2a4b366",
         "resolutions.jsonl": "97ed2c6cfb1353aaa411fa801c7e50cf68e18ef1f1c1cb804a7c1da597f6dfab",
         "world_report.json": "fe509df91fc47d370b77d9cf9e1137ea8fc619ea58dfb6f36f7c207c3515b3c8",
     },
