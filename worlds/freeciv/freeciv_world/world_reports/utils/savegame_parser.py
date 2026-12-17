@@ -283,107 +283,19 @@ def download_all_savegames_from_docker(username: str, recording_dir: str, contai
     return (downloaded, skipped, failed)
 
 
-def parse_city_production(savegame_content: str) -> Dict[int, Dict[str, float]]:
-    """Parse city production data from savegame
-
-    The savegame contains complete production data for all players' cities,
-    bypassing the fog-of-war limitations in client recordings.
-
-    Args:
-        savegame_content: Decompressed savegame file content
-
-    Returns:
-        Dict mapping player_id to aggregated production:
-        {
-            player_id: {
-                'food': estimated_food_production,
-                'shields': actual_shield_production,
-                'trade': estimated_trade_production
-            }
-        }
-    """
+def parse_city_production(savegame_content: str) -> Dict[int, Dict[str, Optional[int]]]:
+    """{player_id: {'shields', 'trade'}}: shields sums the city table's last_turns_shield_surplus; trade is the
+    server's [scoreN] bnp (the cities' trade surplus, computed at the start of the turn), None if missing.
+    The savegame stores no per-city food or trade output."""
+    scores = parse_player_scores(savegame_content)
     production = {}
-
-    # Find all player sections
-    player_sections = re.finditer(r'\[player(\d+)\]', savegame_content)
-
-    for player_match in player_sections:
-        player_id = int(player_match.group(1))
-        player_start = player_match.end()
-
-        # Find the next section (or end of file)
-        next_section = savegame_content.find('\n[', player_start)
-        if next_section == -1:
-            player_content = savegame_content[player_start:]
-        else:
-            player_content = savegame_content[player_start:next_section]
-
-        # Find city schema definition
-        # c={"y","x","id",...,"size","food_stock","shield_stock","last_turns_shield_surplus",...}
-        schema_match = re.search(r'c=\{([^}]+)\}', player_content)
-        if not schema_match:
-            continue
-
-        # Parse schema to find indices
-        schema = schema_match.group(1).replace('"', '').split(',')
-
-        # Find indices for production metrics
-        try:
-            size_idx = schema.index('size')
-            shield_surplus_idx = schema.index('last_turns_shield_surplus')
-        except ValueError:
-            continue
-
-        # Extract city data lines
-        # Cities are stored as comma-separated values after the schema
-        # Find lines that look like city data (start with coordinates)
-        city_lines = re.findall(r'\n(\d+,\d+,\d+,[^\n]+)', player_content)
-
-        total_food = 0.0
-        total_shields = 0.0
-        total_trade = 0.0
-
-        for city_line in city_lines:
-            # Parse CSV carefully, handling quoted strings
-            values = []
-            current = ""
-            in_quotes = False
-            for char in city_line:
-                if char == '"':
-                    in_quotes = not in_quotes
-                elif char == ',' and not in_quotes:
-                    values.append(current)
-                    current = ""
-                else:
-                    current += char
-            values.append(current)  # Add last value
-
-            if len(values) <= max(size_idx, shield_surplus_idx):
-                continue
-
-            try:
-                # Get city size
-                city_size = int(values[size_idx])
-
-                # Get actual shield production from last_turns_shield_surplus
-                shield_production = int(values[shield_surplus_idx])
-                total_shields += shield_production
-
-                # Estimate food and trade based on city size
-                # Average city produces ~2 food per citizen
-                total_food += city_size * 2.0
-                # Average city produces ~1 trade per citizen
-                total_trade += city_size * 1.0
-
-            except (ValueError, IndexError):
-                continue
-
-        production[player_id] = {
-            'food': total_food,
-            'shields': total_shields,
-            'trade': total_trade
+    for pid, section in _iter_player_sections(savegame_content):
+        rows = _parse_table(section, 'c')
+        bnp = (scores.get(pid) or {}).get('bnp')
+        production[pid] = {
+            'shields': sum(_to_int(row.get('last_turns_shield_surplus')) for row in rows),
+            'trade': bnp if isinstance(bnp, int) else None,
         }
-
     return production
 
 
@@ -1351,7 +1263,7 @@ def extract_complete_data_from_savegame(username: str, turn: int, host: str = 'l
     Returns:
         Dict with keys 'production', 'science', and 'nations' if successful, None otherwise:
         {
-            'production': {player_id: {'food': float, 'shields': float, 'trade': float}},
+            'production': {player_id: {'shields': int, 'trade': int}},
             'science': {player_id: {'science_per_turn': int, 'techs_known': int, 'researching': str}},
             'nations': {player_id: nation_name_or_id}
         }

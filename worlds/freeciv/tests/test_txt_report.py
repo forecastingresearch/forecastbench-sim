@@ -17,7 +17,7 @@ def test_known_techs_from_the_savegame_tables_skip_the_placeholder():
 
 
 def test_report_header_and_sections(tmp_path):
-    ts = {"science": {"60": {"0": 60}}, "shield_production": {"60": {"0": 40.0}},
+    ts = {"science": {"60": {"0": 60}}, "shield_production": {"60": {"0": 40.0}}, "trade_production": {"60": {"0": 17}},
           "territory_size": {"60": {"0": 191}}, "scores": {"60": {"0": 37}}}
     data = {"metadata": {"turn": 60, "turns_analyzed": [1, 60], "map_size": [78, 52],
                          "known_techs": {"0": ["Masonry", "Alphabet"]}},
@@ -31,5 +31,6 @@ def test_report_header_and_sections(tmp_path):
     assert "WORLD REPORT TXT" not in text and "Turns analyzed" not in text and "derived from recordings" not in text
     assert "TECHS KNOWN (TURN 60)\n0 Helvetian: Alphabet, Masonry\n" in text
     assert "Territory (tiles)" in text and "Science rate (%)" in text and "Shield surplus" in text
-    assert "Trade" not in text and "Food" not in text and "40.0" not in text
+    assert "Trade" in text and "TRADE (sampled every 5 turns)\n" in text and "0 Helvetian: NA, 17" in text
+    assert "Food" not in text and "FOOD" not in text and "40.0" not in text
     assert "WONDERS BUILT" in text and "TERRITORY SIZE IN TILES" in text and "SCIENCE RATE IN PERCENT" in text

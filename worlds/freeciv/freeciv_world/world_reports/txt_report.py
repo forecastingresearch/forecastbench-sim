@@ -36,7 +36,9 @@ def _load_json(path: Path) -> dict[str, Any]:
 
 
 def _fmt(value: Any) -> str:
-    """A cell: whole floats as integers (22.0 -> 22)."""
+    """A cell: whole floats as integers (22.0 -> 22), None as NA."""
+    if value is None:
+        return "NA"
     if isinstance(value, float) and value.is_integer():
         return str(int(value))
     return str(value)
@@ -84,7 +86,7 @@ def _format_time_series(
         values = []
         for turn in turns:
             val = _get_ts_value(metric_data, turn, civ_id)
-            values.append("NA" if val is None else _fmt(val))
+            values.append(_fmt(val))
         lines.append(f"{civ_id} {civ.get('name', f'Player {civ_id}')}: {', '.join(values)}")
     return lines
 
@@ -318,8 +320,8 @@ def generate_txt_report(
     lines.extend(_format_table(["ID", "Name", "Adjective", "Nation ID"], civ_rows))
     lines.append("")
 
-    # Current state table. No trade or food columns: the serializer estimates them from city sizes (food is twice
-    # trade), it does not read them from the game. Science is the science tax rate; shields the cities' surplus.
+    # Current state table. Science is the science tax rate; trade the cities' trade surplus (the server's score bnp);
+    # shields the cities' shield surplus. No food: the savegame does not store it.
     snapshot = data.get("snapshots", {}).get(str(report_turn), {})
     current_rows = []
     for cid, civ in civs:
@@ -338,13 +340,14 @@ def generate_txt_report(
             _get_ts_value(data.get("time_series", {}).get("units_count", {}), report_turn, cid),
             _get_ts_value(data.get("time_series", {}).get("military_units_count", {}), report_turn, cid),
             _get_ts_value(data.get("time_series", {}).get("science", {}), report_turn, cid),
+            _get_ts_value(data.get("time_series", {}).get("trade_production", {}), report_turn, cid),
             _get_ts_value(data.get("time_series", {}).get("shield_production", {}), report_turn, cid),
         ])
 
     lines.append(f"CURRENT STATE (TURN {report_turn})")
     lines.extend(_format_table(
         ["ID", "Name", "Score", "Rank", "Government", "Treasury", "Population", "Techs", "Wonders",
-         "Cities", "Territory (tiles)", "Units", "Military", "Science rate (%)", "Shield surplus"],
+         "Cities", "Territory (tiles)", "Units", "Military", "Science rate (%)", "Trade", "Shield surplus"],
         current_rows
     ))
     lines.append("")
@@ -374,6 +377,7 @@ def generate_txt_report(
         ("cities_count", "CITIES COUNT"),
         ("territory_size", "TERRITORY SIZE IN TILES"),
         ("science", "SCIENCE RATE IN PERCENT"),
+        ("trade_production", "TRADE"),
         ("shield_production", "SHIELD SURPLUS"),
         ("units_count", "UNITS COUNT"),
         ("military_units_count", "MILITARY UNITS COUNT"),

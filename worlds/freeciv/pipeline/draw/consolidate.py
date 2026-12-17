@@ -27,7 +27,7 @@ import numpy as np
 from multiprocessing import Pool
 
 METRICS = ['treasury','population','science','scores','territory_size','arable_land',
-           'food_production','shield_production','trade_production','culture',
+           'shield_production','trade_production','culture',
            'techs_known','cities_count','units_count','military_units_count','wonders_count','is_alive']
 STATE_VOCAB = {'Never met':0,'War':1,'Cease-fire':2,'Armistice':3,'Peace':4,'Alliance':5,'No Contact':0,'Team':5}
 GOV_VOCAB = {'':-1,'Anarchy':0,'Despotism':1,'Tribal':2,'Monarchy':3,'Communism':4,'Fundamentalism':5,

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """derive_do.py SAVE PLAYER ARM [--turns 25] [--n 3] [--seed 1] — print the FBSIM_DO specs of one intervention arm,
 derived from the fork-turn save (pass them to 1_new_run.sh --do). The derivation goes to stderr; record it in RUN.md.
-ARM: gold (+TURNS turns of gross income = trade x tax rate), tech (N techs drawn one at a time from those the player
-could research now, excluding its current target and government techs; each draw opens new ones), monarchy (the
-missing prerequisites of Monarchy, Monarchy, then the government switch, without anarchy). Exits 3 if the player is
-not eligible (fewer than N techs to draw; for monarchy, a government other than Despotism, which also rules out
+ARM: gold (+TURNS turns of gross income = trade (the score's bnp) x tax rate), tech (N techs drawn one at a time from
+those the player could research now, excluding its current target and government techs; each draw opens new ones),
+monarchy (the missing prerequisites of Monarchy, Monarchy, then the government switch, without anarchy). Exits 3 if the
+player is not eligible (fewer than N techs to draw; for monarchy, a government other than Despotism, which also rules out
 Anarchy with a revolution pending)."""
 import argparse, random, re, sys
 from pathlib import Path
@@ -28,6 +28,7 @@ TECHS = rules['techs']; GOV_TECHS = {t for t in rules['governments'].values() if
 
 if a.arm == 'gold':
     trade = parse_city_production(m.content)[P]['trade']; tax = int(re.search(r'^rates\.tax=(\d+)', sec, re.M).group(1))
+    if trade is None: sys.exit(f'derive_do: the save has no trade (bnp) for player {P}')
     amount = round(a.turns * trade * tax / 100)
     log(f'gold: {a.turns} turns x trade {trade:.0f} x tax {tax}% = {amount}')
     specs = [f'gold_add:{P}:{amount}']
