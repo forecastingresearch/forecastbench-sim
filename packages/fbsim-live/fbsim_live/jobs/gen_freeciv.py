@@ -37,7 +37,7 @@ from fbsim_live.worlds import FREECIV_TEMPLATES
 SOURCE = "freeciv"
 DEFINITION_VERSION = 1
 TEMPLATE_VERSION = 1
-RENDERER_VERSION = 1
+RENDERER_VERSION = 2  # 2: "Current turn" first, TECHS KNOWN at the snapshot, no trade or food, labels with units
 TRUNK_FILES = ("aux/trunk_saves.tar", "aux/trunk_data.json.gz", "aux/trunk_sgtables.json.gz", "aux/ruleset.json.gz",
                "aux/snapshot.json", "world_report.json")
 BANK_FILES = ("arms.jsonl", "questions.jsonl", "resolutions.jsonl")

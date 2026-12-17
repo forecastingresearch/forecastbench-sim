@@ -35,19 +35,26 @@ def _load_json(path: Path) -> dict[str, Any]:
         return json.load(f)
 
 
+def _fmt(value: Any) -> str:
+    """A cell: whole floats as integers (22.0 -> 22)."""
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    return str(value)
+
+
 def _format_table(headers: list[str], rows: list[list[Any]]) -> list[str]:
     widths = []
     for idx, header in enumerate(headers):
         max_width = len(str(header))
         for row in rows:
-            max_width = max(max_width, len(str(row[idx])))
+            max_width = max(max_width, len(_fmt(row[idx])))
         widths.append(max_width)
 
     lines = []
     lines.append(" | ".join(str(h).ljust(widths[i]) for i, h in enumerate(headers)))
     lines.append("-+-".join("-" * w for w in widths))
     for row in rows:
-        lines.append(" | ".join(str(cell).ljust(widths[i]) for i, cell in enumerate(row)))
+        lines.append(" | ".join(_fmt(cell).ljust(widths[i]) for i, cell in enumerate(row)))
     return lines
 
 
@@ -77,8 +84,17 @@ def _format_time_series(
         values = []
         for turn in turns:
             val = _get_ts_value(metric_data, turn, civ_id)
-            values.append("NA" if val is None else str(val))
+            values.append("NA" if val is None else _fmt(val))
         lines.append(f"{civ_id} {civ.get('name', f'Player {civ_id}')}: {', '.join(values)}")
+    return lines
+
+
+def _format_known_techs(known: dict[str, list[str]], civs: list[tuple[int, dict[str, Any]]], turn: int) -> list[str]:
+    """Each civilization's known technologies at `turn`, alphabetically."""
+    lines = [f"TECHS KNOWN (TURN {turn})"]
+    for civ_id, civ in civs:
+        techs = sorted(known.get(str(civ_id), []))
+        lines.append(f"{civ_id} {civ.get('name', f'Player {civ_id}')}: {', '.join(techs) if techs else 'none'}")
     return lines
 
 
@@ -98,7 +114,7 @@ def _derive_scores_from_states(states: dict[int, dict[str, Any]], civ_ids: list[
 
 
 def _format_scores(scores_by_turn: dict[int, dict[int, int]], civs: list[tuple[int, dict[str, Any]]], turns: list[int]) -> list[str]:
-    lines = ["SCORES (derived from recordings)", f"turns: {', '.join(str(t) for t in turns)}"]
+    lines = ["SCORES", f"turns: {', '.join(str(t) for t in turns)}"]
     for civ_id, civ in civs:
         values = []
         for turn in turns:
@@ -171,7 +187,7 @@ def _format_diplomacy(relations: dict[str, Any], civs: list[tuple[int, dict[str,
 def _format_event_types() -> list[str]:
     lines = ["EVENT TYPES (exhaustive)"]
     lines.append(", ".join(EVENT_TYPES))
-    lines.append("If a type does not appear in EVENTS, it did not occur in the analyzed turns.")
+    lines.append("If a type does not appear in EVENTS, it did not occur up to the current turn.")
     return lines
 
 
@@ -180,7 +196,7 @@ def _format_government_timeline(
     civs: list[tuple[int, dict[str, Any]]],
 ) -> list[str]:
     lines = [
-        "GOVERNMENT TIMELINE (derived from recordings)",
+        "GOVERNMENT TIMELINE",
         "Each entry is a change point (turn number -> new government); the first entry is the first observed government.",
     ]
     for civ_id, civ in civs:
@@ -290,10 +306,8 @@ def generate_txt_report(
                 map_size = [len(tile_owner), len(tile_owner[0])]
 
     lines = []
-    lines.append("WORLD REPORT TXT v1")
+    lines.append(f"Current turn: {report_turn}")
     lines.append(f"Game ID: {data.get('metadata', {}).get('username', 'unknown')}")
-    lines.append(f"Snapshot turn: {report_turn}")
-    lines.append(f"Turns analyzed: {min(turns_analyzed)}..{max(turns_analyzed)}")
     lines.append(f"Map size: {map_size[0]}x{map_size[1]}")
     lines.append("")
 
@@ -304,7 +318,8 @@ def generate_txt_report(
     lines.extend(_format_table(["ID", "Name", "Adjective", "Nation ID"], civ_rows))
     lines.append("")
 
-    # Current state table
+    # Current state table. No trade or food columns: the serializer estimates them from city sizes (food is twice
+    # trade), it does not read them from the game. Science is the science tax rate; shields the cities' surplus.
     snapshot = data.get("snapshots", {}).get(str(report_turn), {})
     current_rows = []
     for cid, civ in civs:
@@ -323,18 +338,21 @@ def generate_txt_report(
             _get_ts_value(data.get("time_series", {}).get("units_count", {}), report_turn, cid),
             _get_ts_value(data.get("time_series", {}).get("military_units_count", {}), report_turn, cid),
             _get_ts_value(data.get("time_series", {}).get("science", {}), report_turn, cid),
-            _get_ts_value(data.get("time_series", {}).get("trade_production", {}), report_turn, cid),
-            _get_ts_value(data.get("time_series", {}).get("food_production", {}), report_turn, cid),
             _get_ts_value(data.get("time_series", {}).get("shield_production", {}), report_turn, cid),
         ])
 
     lines.append(f"CURRENT STATE (TURN {report_turn})")
     lines.extend(_format_table(
         ["ID", "Name", "Score", "Rank", "Government", "Treasury", "Population", "Techs", "Wonders",
-         "Cities", "Territory", "Units", "Military", "Science", "Trade", "Food", "Shields"],
+         "Cities", "Territory (tiles)", "Units", "Military", "Science rate (%)", "Shield surplus"],
         current_rows
     ))
     lines.append("")
+
+    known = data.get("metadata", {}).get("known_techs")
+    if known is not None:
+        lines.extend(_format_known_techs(known, civs, report_turn))
+        lines.append("")
 
     diplomacy = _format_diplomacy((data.get("diplomacy") or {}).get("relations") or {}, civs, report_turn)
     if diplomacy:
@@ -351,14 +369,12 @@ def generate_txt_report(
     lines.append("")
     for metric_name, label in [
         ("population", "POPULATION"),
-        ("techs_known", "TECHS KNOWN"),
-        ("wonders_count", "WONDERS DISCOVERED"),
+        ("techs_known", "TECHS KNOWN COUNT"),
+        ("wonders_count", "WONDERS BUILT"),
         ("cities_count", "CITIES COUNT"),
-        ("territory_size", "TERRITORY SIZE"),
-        ("science", "SCIENCE"),
-        ("trade_production", "TRADE PRODUCTION"),
-        ("food_production", "FOOD PRODUCTION"),
-        ("shield_production", "SHIELD PRODUCTION"),
+        ("territory_size", "TERRITORY SIZE IN TILES"),
+        ("science", "SCIENCE RATE IN PERCENT"),
+        ("shield_production", "SHIELD SURPLUS"),
         ("units_count", "UNITS COUNT"),
         ("military_units_count", "MILITARY UNITS COUNT"),
     ]:
