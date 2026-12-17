@@ -396,6 +396,7 @@ def test_cloud_wait_polls_the_execution_when_the_operation_is_lost(cloud_run, mo
     monkeypatch.setattr(runners, "POLL_S", 0)
     rounds = []
     monkeypatch.setattr(status, "print_round_status", lambda ctx, d, problems_only: rounds.append(d))
+    monkeypatch.setattr(runners, "make_context", lambda *a, **k: None)  # dev storage would need credentials
     cloud_run.operation = FakeOperation(error=FutureTimeout(
         "Operation did not complete within the designated timeout of None seconds.") if lost == "timeout"
         else RetryError("Deadline exceeded while polling", None))
