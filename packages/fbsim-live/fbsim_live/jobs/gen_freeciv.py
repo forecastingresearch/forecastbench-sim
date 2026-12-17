@@ -81,6 +81,11 @@ def batch_path(wid: str, batch: int) -> str:
     return bank_path(wid, f"aux/continuations/{batch:04d}.jsonl.gz")
 
 
+def batch_record_path(wid: str, batch: int) -> str:
+    """The batch's run record (finished, resources), next to its file."""
+    return bank_path(wid, f"aux/continuations/{batch:04d}.json")
+
+
 def freeciv_worlds(ctx: JobContext, d: str) -> list[dict]:
     """world_params of the round's FreeCiv worlds, in world_ids.jsonl order."""
     got = ctx.private.read(world_ids_path(d))
@@ -273,12 +278,16 @@ def gen_batch(ctx: JobContext, params: dict, b: int, indices: range, lanes: int,
     if ctx.private.read(batch_path(wid, b)) is not None:
         print(f"{wid} batch {b}: exists, skipped")
         return True
+    meter = ResourceMeter()
     try:
         saves = ctx.private.read(bank_path(wid, "aux/trunk_saves.tar"))[0]
         ruleset = json.loads(gzip.decompress(ctx.private.read(bank_path(wid, "aux/ruleset.json.gz"))[0]))
         with tempfile.TemporaryDirectory() as tmp:
             data = build_batch(params, saves, ruleset, indices, lanes, Path(tmp), ctx.key, deadline)
         ctx.private.write(batch_path(wid, b), data, expect=ANY)
+        ctx.private.write(batch_record_path(wid, b), dumps({
+            "world_id": wid, "batch": b, "continuations": [indices.start, indices.stop], "lanes": lanes,
+            "commit": ctx.commit, "finished": now(), "resources": meter.usage()}), expect=ANY)
         rows = [json.loads(x) for x in gzip.decompress(data).splitlines()]
         print(f"{wid} batch {b}: {sum(r['status'] == 'ok' for r in rows)} of {len(rows)} continuations ok")
         return True

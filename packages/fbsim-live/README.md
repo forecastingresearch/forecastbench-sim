@@ -144,7 +144,8 @@ needs a Dockerfile in `docker/` and an entry in `admin.IMAGES`.
     snapshot savegame with seeds derived from the world, to `snapshot_turn + max(horizons)`, and writes
     `aux/continuations/<batch>.jsonl.gz`: per continuation, each main civilization's per-turn alive, score, gold,
     cities, technologies, government and pairwise diplomacy, its technology changes and the first completion of
-    each great wonder. When player 0 (the civilization the client watches) is dead, the server plays on to the end
+    each great wonder; next to it, `<batch>.json` records when the batch finished and its wall and CPU time and
+    peak memory (`resources`). When player 0 (the civilization the client watches) is dead, the server plays on to the end
     turn. A continuation that fails in the game is recorded with its reason, not fatal; when one hits an
     infrastructure error (the web stack, a timeout) or the task runs out of time before starting it, the batch is
     not written and the task exits nonzero, so a retry or rerun redoes it. Step timeouts come from the task's.

@@ -220,6 +220,18 @@ def test_a_failure_in_the_game_is_recorded_in_the_batch(tmp_path, monkeypatch):
     assert rows[1]["reason"] == "FreecivRunError: no savegame"
 
 
+def test_a_written_batch_records_its_resources(tmp_path, monkeypatch):
+    fake_live(monkeypatch, tmp_path, lambda live, i: None)
+    ctx = make_ctx(tmp_path)
+    ctx.private.write("bank/w_test/aux/trunk.json", b'{"status": "done"}', expect=ANY)
+    ctx.private.write("bank/w_test/aux/trunk_saves.tar", b"", expect=ANY)
+    ctx.private.write("bank/w_test/aux/ruleset.json.gz", gzip.compress(b'{"improvements": {}}'), expect=ANY)
+    assert gf.gen_batch(ctx, params(), 0, range(3), 2, gf.task_deadline(3600))
+    rec = json.loads(ctx.private.read(gf.batch_record_path("w_test", 0))[0])
+    assert rec["continuations"] == [0, 3] and rec["finished"] and {"wall_s", "cpu_s"} <= set(rec["resources"])
+    assert len(gf.read_batches(ctx, params(), 3)) == 3  # resolve reads the batch file alone
+
+
 def test_round_config_checks_freeciv_template_ids():
     from fbsim_live.roundcfg import RoundConfigError, parse_round_config
 
