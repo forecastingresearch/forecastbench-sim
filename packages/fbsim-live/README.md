@@ -80,11 +80,12 @@ uv run fbs --env dev status --round D          # each world of round D and the s
   that a retry may fix sends nothing, and on tasks that die without one (Cloud Run errors such as out of memory
   or timeout, which it reports on every attempt, or an exit code other than 0 and 1); at most one email per 5
   minutes. Rerunning it updates the policy. `fbs --cloud --wait` on a job that
-  writes bank folders ends with the round's worlds that are not `done`, and `status` lists them any time.
-- **`clear-buckets`** deletes every object in the `private` and `public` buckets of `local` or `dev` after you
-  type the environment's name (`--yes` in scripts). It refuses every other environment. For each GCS bucket it
-  prints how long the bucket's soft-delete policy keeps deleted objects restorable, and warns if soft delete is
-  off.
+  writes bank folders ends with the round's worlds that are not `done`, and `status` lists them any time,
+  from any checkout (it only reads, so prod needs no merged commit).
+- **`clear-buckets`** deletes every object in the `private` and `public` buckets of `local` or `dev` (only those
+  under the prefix, for a `bucket/prefix` entry) after you type the environment's name (`--yes` in scripts).
+  It refuses every other environment. For each GCS bucket it prints how long the bucket's soft-delete policy keeps
+  deleted objects restorable, and warns if soft delete is off.
 
 ## Adding a job
 

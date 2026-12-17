@@ -113,7 +113,8 @@ def main(argv: list[str] | None = None) -> None:
                 from fbsim_live.context import make_context
                 from fbsim_live.status import print_round_status
 
-                print_round_status(make_context("status", env, args.local_root), args.round, args.problems)
+                print_round_status(make_context("status", env, args.local_root, read_only=True), args.round,
+                                   args.problems)
             elif args.command == "setup-alerts":
                 admin.setup_alerts(env, args.email or env.extra.get("alert_email"), args.dry_run)
             else:

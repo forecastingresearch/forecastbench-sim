@@ -142,6 +142,20 @@ def test_prod_needs_typed_confirmation(prod_local, monkeypatch):
     assert json.loads((rd / "manifests" / "list-worlds.json").read_text())["prod_confirmed"] == "prompt"
 
 
+def test_prod_status_needs_no_merged_commit(prod_local, monkeypatch, capsys):
+    flags, _ = prod_local
+    cli.main([*flags, "--yes-prod", "list-worlds", "--round", D])
+
+    def refuse():
+        raise EnvError("prod runs need a clean checkout")
+    monkeypatch.setattr(context, "check_prod_code", refuse)
+    monkeypatch.setattr(context, "code_version", lambda: ("abc123", True))
+    cli.main([*flags, "status", "--round", D])
+    assert "1 worlds: 1 not generated" in capsys.readouterr().out
+    with pytest.raises(SystemExit, match="clean checkout"):  # jobs are still checked
+        cli.main([*flags, "--yes-prod", "list-worlds", "--round", D])
+
+
 def test_prod_yes_flag_is_recorded(prod_local, monkeypatch):
     flags, rd = prod_local
     monkeypatch.setattr("sys.stdin.isatty", lambda: False)

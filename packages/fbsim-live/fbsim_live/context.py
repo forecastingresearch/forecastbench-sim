@@ -162,8 +162,9 @@ class JobContext:
 
 def make_context(job: str, env: Env, local_root: str | Path, task_index: int = 0, task_count: int = 1,
                  key: bytes | None = None, prod_confirmed: str | None = None, attempt: int = 0,
-                 max_retries: int = 0) -> JobContext:
-    commit, dirty = check_prod_code() if env.name == "prod" else code_version()
+                 max_retries: int = 0, read_only: bool = False) -> JobContext:
+    """read_only: the caller writes nothing, so prod may be read from any checkout."""
+    commit, dirty = check_prod_code() if env.name == "prod" and not read_only else code_version()
     buckets = {b: open_bucket(env, b, local_root) for b in env.buckets}
     return JobContext(job=job, env=env, buckets=buckets, commit=commit, dirty=dirty, task_index=task_index,
                       task_count=task_count, prod_confirmed=prod_confirmed, attempt=attempt, max_retries=max_retries,

@@ -269,9 +269,11 @@ def clear_buckets(env: Env, local_root: str | Path, dry_run: bool, yes: bool) ->
         from google.cloud import storage
 
         client = storage.Client(project=env.project)
-        blobs = {f"gs://{b}": list(client.list_blobs(b)) for b in env.buckets.values()}
+        places = {f"gs://{b}": b.partition("/")[::2] for b in env.buckets.values()}  # bucket[/prefix], as GcsStorage
+        blobs = {k: list(client.list_blobs(b, prefix=f"{p.strip('/')}/" if p.strip("/") else None))
+                 for k, (b, p) in places.items()}
         counts = {k: len(v) for k, v in blobs.items()}
-        restorable = {f"gs://{b}": soft_delete_note(client.get_bucket(b)) for b in env.buckets.values()}
+        restorable = {k: soft_delete_note(client.get_bucket(b)) for k, (b, _) in places.items()}
     for where, n in counts.items():
         print(f"{where}: {n} objects" + ("" if env.is_local else f"; {restorable[where]}"))
     if dry_run or not sum(counts.values()):

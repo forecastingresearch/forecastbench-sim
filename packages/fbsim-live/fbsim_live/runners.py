@@ -103,7 +103,7 @@ def submit(job: Job, env: Env, args: argparse.Namespace, job_argv: list[str], lo
         if job.bank_job and getattr(args, "round", None):
             from fbsim_live.status import print_round_status
 
-            print_round_status(make_context(job.name, env, local_root), args.round, problems_only=True)
+            print_round_status(make_context(job.name, env, local_root, read_only=True), args.round, problems_only=True)
         if error:
             raise EnvError(f"{job.name}: {error}")
     return request

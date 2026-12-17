@@ -3,6 +3,7 @@
 import contextlib
 import json
 import subprocess
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -211,8 +212,9 @@ class FakeStorageClient:
         self.retention, self.deleted = retention, []
         self.objects = {b: [f"{b}/o{i}" for i in range(2)] for b in retention}
 
-    def list_blobs(self, bucket):
-        return [SimpleNamespace(delete=lambda n=n: self.deleted.append(n)) for n in self.objects[bucket]]
+    def list_blobs(self, bucket, prefix=None):
+        return [SimpleNamespace(delete=lambda n=n: self.deleted.append(n)) for n in self.objects[bucket]
+                if n.removeprefix(f"{bucket}/").startswith(prefix or "")]
 
     def get_bucket(self, bucket):
         return SimpleNamespace(soft_delete_policy=SimpleNamespace(retention_duration_seconds=self.retention[bucket]))
@@ -232,6 +234,17 @@ def test_clear_buckets_dev_reports_each_buckets_soft_delete(monkeypatch, capsys)
     assert "gs://q: 2 objects; WARNING: soft delete is off" in out
     admin.clear_buckets(DEV, ".", dry_run=False, yes=True)
     assert len(fake.deleted) == 4 and "cleared dev" in capsys.readouterr().out
+
+
+def test_clear_buckets_stays_under_a_prefix(monkeypatch, capsys):
+    from google.cloud import storage
+
+    fake = FakeStorageClient({"p": 7 * 86400, "q": 7 * 86400})
+    fake.objects["p"] = ["p/dev/o0", "p/dev2/o1", "p/o2"]
+    monkeypatch.setattr(storage, "Client", lambda project: fake)
+    admin.clear_buckets(replace(DEV, buckets={"private": "p/dev", "public": "q"}), ".", dry_run=False, yes=True)
+    assert "gs://p/dev: 1 objects; deleted objects stay" in capsys.readouterr().out
+    assert fake.deleted == ["p/dev/o0", "q/o0", "q/o1"]
 
 
 def test_clear_buckets_never_on_prod():
