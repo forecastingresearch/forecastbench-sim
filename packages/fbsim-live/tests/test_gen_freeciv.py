@@ -181,6 +181,7 @@ def test_a_failed_trunk_is_redone(tmp_path, monkeypatch, capsys):
 
 def fake_live(monkeypatch, tmp_path, error_of):
     """freeciv_world.live without a stack: continuation i raises error_of(i) unless it is None."""
+    pytest.importorskip("freeciv_world")
     from freeciv_world import live
 
     monkeypatch.setattr(live, "recordings_root", lambda: tmp_path / "rec")

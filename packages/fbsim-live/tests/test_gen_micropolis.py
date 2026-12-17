@@ -137,6 +137,7 @@ def test_seeds_in_text_matches_whole_numbers_only():
 
 
 def test_a_world_that_raises_gets_a_failed_manifest(tmp_path, monkeypatch, capsys):
+    import micropolis_world.continuous_eval as ce
     from fbsim_live.context import JobContext
     from fbsim_live.envs import load_env_config
     from fbsim_live.storage import LocalStorage
@@ -144,6 +145,7 @@ def test_a_world_that_raises_gets_a_failed_manifest(tmp_path, monkeypatch, capsy
     def boom(*a, **k):
         raise ValueError("engine fell over")
 
+    monkeypatch.setattr(ce, "engine_commit_note", lambda: "stub")  # the real one needs the engine installed
     monkeypatch.setattr(gm, "build_world", boom)
     ctx = JobContext(job=gm.JOB, env=load_env_config("local"), commit="abc", dirty=False, _key=b"k" * 32,
                      buckets={"private": LocalStorage(tmp_path), "public": LocalStorage(tmp_path / "pub")})
