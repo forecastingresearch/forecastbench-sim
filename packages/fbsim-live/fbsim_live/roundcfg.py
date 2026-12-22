@@ -7,6 +7,7 @@ from itertools import pairwise
 from typing import Any
 
 from fbsim_live.ids import DefinitionError, check_definition
+from fbsim_live.szone_cities import near_copies
 from fbsim_live.worlds import KEY_FIELDS, WORLD_MODELS
 
 SCHEMA_VERSION = 1
@@ -261,6 +262,9 @@ def parse_round_config(raw: Any, round_label: str) -> RoundConfig:
     entries = [_world_entry(i, w, defaults) for i, w in enumerate(worlds)]
     if not any(e.role == "primary" for e in entries):
         raise RoundConfigError("the round has no primary world")
+    if copies := near_copies(e.world.city for e in entries if e.world.simulator == "micropolis"):
+        raise RoundConfigError("a round may hold only one city of a group of near copies, spares included: "
+                               + "; ".join(", ".join(g) for g in copies))
     simulators = {e.world.simulator for e in entries}
     _check_quality_filter(raw.get("quality_filter", {}), simulators)
     if "selection" not in raw:

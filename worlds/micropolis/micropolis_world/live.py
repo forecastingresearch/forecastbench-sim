@@ -15,7 +15,7 @@ from .binary_questions import (
     messages_from_events,
     resolve_all,
 )
-from .city_sim import turn_of
+from .city_sim import city_name_of, turn_of
 from .ground_truth import PRODUCER, StreamError, _strip
 
 
@@ -48,6 +48,7 @@ def producer_command(city: str, trunk_seed: int, disasters: bool, game_level: in
 def consume(lines: Iterable[bytes | str], city: str, disasters: bool, game_level: int, snapshot_turn: int,
             horizons: Sequence[int], seeds: Sequence[int], series_metrics: Sequence[str]) -> WorldRun:
     """Tally one producer's stream: every continuation's answers, metric values and per-turn series."""
+    city = city_name_of(city)  # as the producer's header names it
     S, H = snapshot_turn, max(horizons)
     run: WorldRun | None = None
     header: dict | None = None
@@ -176,7 +177,10 @@ def run_shard(city: str, trunk_seed: int, disasters: bool, game_level: int, snap
 def run_world(city: str, trunk_seed: int, disasters: bool, game_level: int, snapshot_turn: int,
               horizons: Sequence[int], seeds: Sequence[int], series_metrics: Sequence[str],
               workers: int = 1) -> WorldRun:
-    """Every continuation of one world, sharded over `workers` producers, merged in seed-list order."""
+    """Every continuation of one world, sharded over `workers` producers, merged in seed-list order.
+
+    `city`: a builtin city, or an absolute path ending in .cty.
+    """
     workers = max(1, min(workers, len(seeds)))
     size, extra = divmod(len(seeds), workers)
     chunks, lo = [], 0

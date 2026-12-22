@@ -50,6 +50,7 @@ uv run fbs --env dev cleanup-images            # delete every image version not 
 uv run fbs --env dev clear-buckets             # delete every object in the dev buckets
 uv run fbs --env dev setup-alerts              # email alert_email (envs.toml) when a dev job fails
 uv run fbs --env dev status --round D          # each world of round D and the status of its bank folder
+uv run fbs --env dev upload-cities DIR         # put the SZONE city files in the private bucket
 uv run fbs --env dev approve --round D         # approve the checked question set (see publish-questions)
 ```
 
@@ -87,7 +88,13 @@ uv run fbs --env dev approve --round D         # approve the checked question se
 - **`clear-buckets`** deletes every object in the `private` and `public` buckets of `local` or `dev` (only those
   under the prefix, for a `bucket/prefix` entry) after you type the environment's name (`--yes` in scripts).
   It refuses every other environment. For each GCS bucket it prints how long the bucket's soft-delete policy keeps
-  deleted objects restorable, and warns if soft delete is off.
+  deleted objects restorable, and warns if soft delete is off. It deletes the city files too: run `upload-cities`
+  again.
+- **`upload-cities DIR`** puts the SZONE cities a Micropolis world may name as `szone/<name>` at
+  `cities/szone/<name>.cty` in the `private` bucket (the saves come from a 1990s CD-ROM with no clear license, so
+  they are not in this repository). `DIR` is the output of `worlds/micropolis/scripts/extract_szone_cities.py`. It
+  checks every file against `fbsim_live/szone_cities.json`, skips the ones already there, and asks you to type
+  `upload` (`--yes`), or `prod` for prod (`--yes-prod`); `--dry-run` only counts.
 
 ## Adding a job
 
@@ -116,6 +123,10 @@ needs a Dockerfile in `docker/` and an entry in `admin.IMAGES`.
   snapshot turns at least 48 turns (one year: yearly questions need a checkpoint before and after the snapshot),
   FreeCiv horizons at least 20 turns (continuations from one snapshot stayed identical for about 10 turns in a
   test) and FreeCiv snapshot turns at least 50 (the report needs 50 turns of history).
+  A Micropolis world's `city` is a built-in city or `szone/<name>`, one of the 173 in `fbsim_live/szone_cities.json`
+  (written by `scripts/make_szone_cities.py`; near copies of a built-in city are left out). The file also groups near
+  copies of each other: a round may hold only one city of a group, spares included. `list-worlds` refuses a round
+  whose city files are not in the private bucket (`upload-cities`), and `gen-micropolis` checks each file's sha256.
 
 - **gen-micropolis** simulates each Micropolis world of a round into its bank folder: the trunk up to the snapshot
   turn, then `n_continuations` continuations from it with seeds derived from the world's definition and keyed with

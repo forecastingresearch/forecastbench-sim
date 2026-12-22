@@ -23,6 +23,7 @@ from fbsim_live.jobs.list_worlds import (
 )
 from fbsim_live.registry import job
 from fbsim_live.storage import ANY
+from fbsim_live.szone_cities import engine_city
 from fbsim_live.worlds import (
     MICROPOLIS_REPORT_DEFAULTS,
     MIN_TRUNK_SEED,
@@ -214,8 +215,9 @@ def build_world(ctx: JobContext, params: dict, workers: int, quality: dict) -> t
     arm_id = entity_id("a_", {"kind": "arm", "version": DEFINITION_VERSION, "world_id": wid, "intervention": None},
                        ctx.key)
     seeds = continuation_seeds(ctx.key, key, "base", n)
-    run = run_world(key["city"], key["trunk_seed"], key["disasters"], key["game_level"], S, horizons, seeds,
-                    numeric_metrics, workers=workers)
+    with engine_city(ctx, key["city"]) as city:
+        run = run_world(city, key["trunk_seed"], key["disasters"], key["game_level"], S, horizons, seeds,
+                        numeric_metrics, workers=workers)
 
     text = render_world_report(
         run.trunk_log, run.trunk_events, None, key["disasters"], S, report["history_freq"],

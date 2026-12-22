@@ -19,6 +19,7 @@ from fbsim_live.roundcfg import (
     round_label_of,
 )
 from fbsim_live.storage import ABSENT, ANY, Conflict, Storage
+from fbsim_live.szone_cities import PREFIX, CityFileError, read_city
 
 JOB = "list-worlds"
 
@@ -132,8 +133,8 @@ def compute_ids(cfg: RoundConfig, key: bytes) -> list[Listed]:
 
 
 def preflight(storage: Storage, items: list[Listed], d: str) -> None:
-    """Check every world against the paper's and the golden worlds' trunks, the bank and the trunk ledgers before
-    writing anything."""
+    """Check every world against the paper's and the golden worlds' trunks, the bank, the trunk ledgers and the stored
+    city files before writing anything."""
     errors = []
     for it in items:
         where = f"worlds[{it.entry.order}] ({it.world_id})"
@@ -148,6 +149,11 @@ def preflight(storage: Storage, items: list[Listed], d: str) -> None:
         _, err = check_ledger(ledger and ledger[0], it, d)
         if err:
             errors.append(f"{where}: {err}")
+        if (city := trunk.get("city", "")).startswith(PREFIX):
+            try:
+                read_city(storage, city)
+            except CityFileError as e:
+                errors.append(f"{where}: {e}")
     if errors:
         raise ListWorldsError("nothing was written:\n" + "\n".join(f"  {e}" for e in errors))
 

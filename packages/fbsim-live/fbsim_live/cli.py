@@ -26,7 +26,7 @@ from fbsim_live.envs import (
 from fbsim_live.registry import Job, load_jobs
 from fbsim_live.runners import run_here, submit
 
-ADMIN_COMMANDS = ("deploy", "cleanup-images", "clear-buckets", "status", "setup-alerts", "approve")
+ADMIN_COMMANDS = ("deploy", "cleanup-images", "clear-buckets", "status", "setup-alerts", "approve", "upload-cities")
 
 
 def _global_args(ap: argparse.ArgumentParser) -> None:
@@ -77,6 +77,9 @@ def build_parser(jobs) -> argparse.ArgumentParser:
     p.add_argument("--problems", action="store_true", help="only the worlds that are not done")
     p = sub.add_parser("setup-alerts", help="email an address whenever a job logs a failure or a task dies")
     p.add_argument("--email", help="where the alerts go (default: the environment's alert_email)")
+    p = sub.add_parser("upload-cities", help="put the SZONE city files (szone_cities.json) in the private bucket")
+    p.add_argument("city_dir", metavar="DIR", help="folder of .cty files written by extract_szone_cities.py")
+    p.add_argument("--yes", action="store_true", help="skip the typed confirmation (not prod: use --yes-prod)")
     p = sub.add_parser("approve", help="approve a round's checked question set for publish-questions to publish")
     p.add_argument("--round", required=True, metavar="D", help="round label (YYYY-MM-DD)")
     p.add_argument("--note", default="", help="a note recorded in approval.json")
@@ -141,6 +144,8 @@ def main(argv: list[str] | None = None) -> None:
                 ctx = make_context("approve", env, args.local_root, read_only=True)
                 approve(ctx, args.round, args.by, args.note, args.yes, args.yes_prod)
                 print(f"wrote {ctx.private.root}/{approval_path(args.round)}; now run publish-questions again")
+            elif args.command == "upload-cities":
+                admin.upload_cities(env, args.local_root, args.city_dir, args.dry_run, args.yes, args.yes_prod)
             elif args.command == "setup-alerts":
                 admin.setup_alerts(env, args.email or env.extra.get("alert_email"), args.dry_run)
             else:

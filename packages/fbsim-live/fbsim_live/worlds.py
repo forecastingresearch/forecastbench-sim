@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 from typing import Any, ClassVar
 
+from fbsim_live.szone_cities import szone_cities
+
 DEFINITION_VERSION = 1
 
 # Mirrors BUILTIN_CITIES in worlds/micropolis/MicropolisCore/apps/micropolis/cli/run_sim.js.
@@ -44,14 +46,14 @@ class MicropolisWorld:
     trunk_fields: ClassVar[tuple[str, ...]] = ("city", "disasters", "game_level", "trunk_seed")
     min_horizon: ClassVar[int] = 48  # one year: yearly questions need a checkpoint in every window
 
-    city: str
+    city: str  # a built-in city, or "szone/<name>" (szone_cities.json)
     disasters: bool
     game_level: int
     trunk_seed: int
     snapshot_turn: int
 
     def __post_init__(self) -> None:
-        if self.city not in MICROPOLIS_CITIES:
+        if not isinstance(self.city, str) or self.city not in MICROPOLIS_CITIES | szone_cities().keys():
             raise ValueError(f"unknown Micropolis city {self.city!r}")
         if not isinstance(self.disasters, bool):
             raise ValueError(f"disasters must be true or false, got {self.disasters!r}")

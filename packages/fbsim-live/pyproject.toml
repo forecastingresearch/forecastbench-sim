@@ -28,7 +28,7 @@ where = ["."]
 include = ["fbsim_live*"]
 
 [tool.setuptools.package-data]
-fbsim_live = ["envs.toml", "paper_trunks.json"]
+fbsim_live = ["envs.toml", "paper_trunks.json", "szone_cities.json"]
 
 [tool.uv.sources]
 fbsim-core = { workspace = true }
