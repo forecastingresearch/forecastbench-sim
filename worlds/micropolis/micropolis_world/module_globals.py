@@ -251,9 +251,11 @@ SNAPSHOT_COMPOSITION = [
     ("comPop", "Commercial"),
     ("indPop", "Industrial"),
 ]
+# No roadTotal: the engine weights it for road upkeep (a bridge counts 5, a
+# heavy-traffic tile 2); the census "road" count is the real tile count.
+# railTotal is a plain count of rail tiles.
 SNAPSHOT_INFRASTRUCTURE = [
-    ("roadTotal", "Roads"),
-    ("railTotal", "Rail"),
+    ("railTotal", "Rail tiles"),
     ("policeStationPop", "Police stations"),
     ("fireStationPop", "Fire stations"),
     ("seaportPop", "Seaports"),
@@ -269,7 +271,7 @@ SNAPSHOT_INFRASTRUCTURE = [
 # The row["census"] tile counts shown when a report asks for the census section
 # (report_census=True) — the fields the binary tile-count questions resolve on.
 SNAPSHOT_CENSUS = [
-    ("rubble", "rubble tiles"),
-    ("fire", "tiles on fire"),
-    ("road", "road tiles"),
+    ("rubble", "Rubble tiles"),
+    ("fire", "Tiles on fire"),
+    ("road", "Road tiles"),
 ]

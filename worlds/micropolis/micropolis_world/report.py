@@ -19,6 +19,12 @@ def _report_metrics(censor_city_funds: bool) -> list[str]:
     return [m for m in g.METRICS if m != g.FUNDS_METRIC]
 
 
+def metric_label(metric: str) -> str:
+    """g.METRIC_LABELS in sentence case, as the report prints it."""
+    label = g.METRIC_LABELS.get(metric, metric)
+    return label[:1].upper() + label[1:]
+
+
 def _snapshot_section(
     row: dict,
     report_effectiveness: bool = False,
@@ -39,7 +45,7 @@ def _snapshot_section(
     (g.SNAPSHOT_CENSUS) the binary tile-count questions resolve on. False
     reproduces the reports built before the flag existed.
     """
-    lines = [f"CURRENT STATE (turn {turn_of(row)})", ""]
+    lines = ["CURRENT STATE", ""]
     difficulty = _difficulty_labels[row["gameLevel"]]
     lines.append(f"  Difficulty: {difficulty}")
     if not censor_city_funds:
@@ -50,8 +56,7 @@ def _snapshot_section(
     if city_class is not None and 0 <= city_class < len(g.CITY_CLASSES):
         lines.append(f"  City class: {g.CITY_CLASSES[city_class]}")
     for metric in _report_metrics(censor_city_funds):
-        label = g.METRIC_LABELS.get(metric, metric)
-        lines.append(f"  {label}: {row[metric]}")
+        lines.append(f"  {metric_label(metric)}: {row[metric]}")
     if not censor_city_funds:
         lines.append(f"  Cash flow: {row['cashFlow']}")
     lines.append(f"  Tax rate: {row['cityTax']}%")
@@ -101,7 +106,7 @@ def _history_section(
     if truncated:
         turns = turns[-history_length:]
     metrics = _report_metrics(censor_city_funds)
-    header = ["Turn"] + [g.METRIC_LABELS.get(m, m) for m in metrics]
+    header = ["Turn"] + [metric_label(m) for m in metrics]
     rows = [[str(t)] + [str(log_data[t][m]) for m in metrics] for t in turns]
     if truncated:
         n = len(turns)
@@ -247,7 +252,7 @@ def gen_world_report(
 def render_world_report(
     log_data: list[dict],
     events_data: list[dict],
-    city_name: str,
+    city_name: str | None,
     disasters: bool,
     turn: int,
     history_freq: int,
@@ -258,7 +263,10 @@ def render_world_report(
     censor_city_funds: bool = True,
     report_census: bool = True,
 ) -> str:
-    """The world report text as of row `turn` of `log_data`; gen_world_report's arguments, no file."""
+    """The world report text as of row `turn` of `log_data`; gen_world_report's arguments, no file.
+
+    It starts with "Current turn: N"; city_name None leaves out the City line.
+    """
     if not 0 <= turn < len(log_data):
         raise IndexError(
             f"turn {turn} out of range for {len(log_data)} logged turns"
@@ -272,10 +280,9 @@ def render_world_report(
 
     row = log_data[turn]
     sections = [
-        [
-            f"City: {city_name}",
-            f"Disasters: {'enabled' if disasters else 'disabled'}",
-        ],
+        [f"Current turn: {turn_of(row)}"]
+        + ([f"City: {city_name}"] if city_name is not None else [])
+        + [f"Disasters: {'enabled' if disasters else 'disabled'}"],
         _snapshot_section(row, report_effectiveness, censor_city_funds, report_census),
     ]
     if not snapshot_only:

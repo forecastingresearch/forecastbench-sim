@@ -33,7 +33,7 @@ JOB = "gen-micropolis"
 SOURCE = "micropolis"
 DEFINITION_VERSION = 1
 TEMPLATE_VERSION = 1
-RENDERER_VERSION = 1
+RENDERER_VERSION = 3  # 2: no City line; 3: "Current turn" first, sentence-case labels, no roadTotal
 QUANTILE_LEVELS = (0.1, 0.25, 0.5, 0.75, 0.9)
 SEED_DERIVATION = ("seed i of an arm: the first 4 bytes of the 32-byte digest"
                    " HMAC-SHA256(K, canonical_json([world_key, arm, i, attempt])), read as a big-endian unsigned"
@@ -182,7 +182,7 @@ def build_world(ctx: JobContext, params: dict, workers: int, quality: dict) -> t
                     numeric_metrics, workers=workers)
 
     text = render_world_report(
-        run.trunk_log, run.trunk_events, key["city"], key["disasters"], S, report["history_freq"],
+        run.trunk_log, run.trunk_events, None, key["disasters"], S, report["history_freq"],
         history_length=report["history_length"], report_effectiveness=report["effectiveness"],
         censor_city_funds=report["censor_funds"], report_census=report["census"])
     if leaked := seeds_in_text(text, [key["trunk_seed"], *seeds]):

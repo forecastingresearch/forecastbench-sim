@@ -99,6 +99,24 @@ def _fake_run(seeds, failed):
     return run
 
 
+def test_the_world_report_does_not_name_the_city(monkeypatch):
+    import micropolis_world.live
+    import micropolis_world.report
+    from fbsim_live.context import JobContext
+
+    calls = []
+    monkeypatch.setattr(micropolis_world.live, "run_world", lambda *a, **k: _fake_run(a[6], set()))
+    monkeypatch.setattr(micropolis_world.report, "render_world_report", lambda *a, **k: calls.append(a) or "report")
+    ctx = JobContext.__new__(JobContext)
+    object.__setattr__(ctx, "key", K)
+    params = {"world_id": "w_x", "snapshot_turn": 100,
+              "key": {"city": "kobe", "disasters": True, "game_level": 0, "trunk_seed": 5},
+              "settings": {"horizons": [10, 20], "n_continuations": 4, "templates": ["micropolis.A1"],
+                           "interventions": [], "report": {}}}
+    gm.build_world(ctx, params, 1, {"max_failed_continuations_share": 0.3})
+    assert calls[0][2] is None  # city_name: the renderer leaves out the City line
+
+
 @pytest.mark.parametrize(("failed", "status"), [(set(), "done"), ({1}, "done"), ({1, 2}, "rejected"),
                                                 ({0, 1, 2, 3}, "failed")])
 def test_failed_continuations_are_counted_one_by_one(monkeypatch, failed, status):
