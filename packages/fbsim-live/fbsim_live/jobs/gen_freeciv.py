@@ -45,11 +45,19 @@ CITIES_STEPS = (1, 2, 4, 8)
 TECHS_STEPS = (5, 10, 20, 40)
 SCORE_FACTORS = (1.25, 1.5, 2.0)
 GOVERNMENTS = ("Anarchy", "Despotism", "Monarchy", "Communism", "Republic", "Democracy")  # the classic ruleset's
-NUMERIC = {  # metric: (unit, question)
-    "score": ("points", "What will the {civ} civilization's score be at turn {T}?"),
-    "cities": ("cities", "How many cities will the {civ} civilization have at turn {T}?"),
-    "techs": ("technologies", "How many technologies will the {civ} civilization know at turn {T}?"),
-    "gold": ("gold", "How much gold will the {civ} civilization have in its treasury at turn {T}?"),
+NUMERIC = {  # metric: (unit, question, what it resolves to)
+    "score": ("points", "What will the {civ} civilization's score be at turn {T}?", "the {civ} civilization's score"),
+    "cities": ("cities", "How many cities will the {civ} civilization have at turn {T}?",
+               "the number of cities the {civ} civilization has"),
+    "techs": ("technologies", "How many technologies will the {civ} civilization know at turn {T}?",
+              "the number of technologies the {civ} civilization knows"),
+    "gold": ("gold", "How much gold will the {civ} civilization have in its treasury at turn {T}?",
+             "the gold in the {civ} civilization's treasury"),
+}
+DIPL_NOW = {  # a pair's state at the snapshot, as the question text says it
+    "War": "They are at war", "Cease-fire": "They are in a cease-fire", "Armistice": "They are in an armistice",
+    "Peace": "They are at peace", "Alliance": "They are allied", "Team": "They are on the same team",
+    "Never met": "They have never met", "No contact": "They have never met", "No Contact": "They have never met",
 }
 TEMPLATE_IDS = tuple(f"{SOURCE}.{name}" for name in FREECIV_TEMPLATES)
 TRUNK_TIMEOUT_S, CONTINUATIONS_TIMEOUT_S = 3600, 7200  # the Cloud Run task timeouts
@@ -335,9 +343,9 @@ def candidates(state: dict, templates) -> list[dict]:
     for p in players:
         civ = civ_name(state, p)
         cp = {"civ": civ}
-        for m, (unit, text) in NUMERIC.items():
+        for m, (_, text, what) in NUMERIC.items():
             add(m, "numeric", {**cp, "metric": m}, text.format(civ=civ, T="{T}"),
-                f"Resolves to the {civ} civilization's {unit} {src}; 0 if it no longer exists.",
+                f"Resolves to {what.format(civ=civ)} {src}; 0 if it no longer exists.",
                 lambda s, T, p=p, m=m: value_at(s, m, p, T), metric=m)
         add("alive", "binary", cp, f"Will the {civ} civilization still exist at turn {{T}}?",
             f"Resolves Yes if the {civ} civilization is alive {src}; otherwise No.",
@@ -389,18 +397,19 @@ def candidates(state: dict, templates) -> list[dict]:
     for i, a in enumerate(players):
         for b in players[i + 1:]:
             A, B, pair = civ_name(state, a), civ_name(state, b), f"{a}-{b}"
+            now = state["dipl"][pair]
+            now = DIPL_NOW.get(now, f"Their state is {str(now).lower()}") + f" at turn {S}"
             for st, word in (("War", "at war"), ("Alliance", "allied")):
                 add("war" if st == "War" else "alliance", "binary", {"civ": A, "other": B},
-                    f"Will the {A} and {B} civilizations be {word} at turn {{T}}? "
-                    f"(Their state is {str(state['dipl'][pair]).lower()} at turn {S}.)",
+                    f"Will the {A} and {B} civilizations be {word} at turn {{T}}? ({now}.)",
                     f"Resolves Yes if both civilizations are alive and their diplomatic state is {st} {src};"
                     " otherwise No.",
                     lambda s, T, a=a, b=b, pair=pair, st=st: int(
                         alive_at(s, a, T) and alive_at(s, b, T) and s["dipl"][pair][T - s["first_turn"]] == st))
     for w in sorted(state["wonders_left"]):
         add("wonder", "binary", {"wonder": w},
-            f"Will any civilization complete the {w} wonder between turn {S} and turn {{T}}?",
-            f"Resolves Yes if the {w} stands in some city in the savegame at the start of any turn from {S + 1} to"
+            f"Will any civilization complete the wonder {w} between turn {S} and turn {{T}}?",
+            f"Resolves Yes if the wonder {w} stands in some city in the savegame at the start of any turn from {S + 1} to"
             " {T}; otherwise No.",
             lambda s, T, w=w: int(w in s["wonders"] and s["wonders"][w][0] <= T))
     return out if templates == "all" else [c for c in out if c["template_id"] in set(templates)]

@@ -143,9 +143,18 @@ def test_templates_are_checked_against_every_template():
     assert {c["family"] for c in candidates(st, ["freeciv.wonder", "freeciv.war"])} == {"war"}
 
 
-def test_question_text_has_the_state_in_lower_case():
-    q = next(c for c in candidates(state(), "all") if c["family"] == "war")
-    assert f"(Their state is war at turn {S}.)" in q["text"]
+def test_question_texts_say_the_current_state_and_criteria_what_they_resolve_to():
+    cands = candidates(state(), "all")
+    q = next(c for c in cands if c["family"] == "war")
+    assert f"(They are at war at turn {S}.)" in q["text"]
+    never = state()
+    never["dipl"] = {pair: "Never met" for pair in never["dipl"]}
+    q = next(c for c in candidates(never, "all") if c["family"] == "war")
+    assert f"(They have never met at turn {S}.)" in q["text"]
+    q = next(c for c in cands if c["family"] == "cities")
+    assert q["criteria"].startswith(f"Resolves to the number of cities the {q['params']['civ']} civilization has ")
+    if wonder := next((c for c in cands if c["family"] == "wonder"), None):
+        assert f"complete the wonder {wonder['params']['wonder']} between" in wonder["text"]
 
 
 def make_ctx(tmp_path) -> JobContext:
