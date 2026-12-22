@@ -143,9 +143,13 @@ SOURCES = {
             "Micropolis is the open-source release of the SimCity Classic city simulator. Each world is one city run"
             " by the simulator's engine. From the current turn on the city develops on its own: nobody builds,"
             " demolishes or changes settings, and disasters happen at random if the report says they are enabled."
+            " Transport, police and fire funding is fixed at 100% throughout, independent of the treasury:"
+            " infrastructure never decays and service effectiveness never falls."
             " A turn is one step of the engine's clock, and 48 turns make one game year. The world report describes"
-            " the city at the current turn and its history up to it. Each question asks about the city at or before"
-            " its resolution turn."),
+            " the city at the end of the current turn and its history up to it. Each question asks about the city"
+            " at or before its resolution turn. City classifications, in increasing order: Village (under 2,000 people), Town"
+            " (2,000–10,000), City (10,000–50,000), Capital (50,000–100,000), Metropolis (100,000–500,000) and"
+            " Megalopolis (over 500,000)."),
         "time_unit": "turn",
         "turns_per_year": 48,
     },
@@ -153,8 +157,11 @@ SOURCES = {
         "source_intro": (
             "FreeCiv is an open-source turn-based strategy game in the style of Civilization. Each world is one game"
             " on the classic ruleset and a default random map, in which every civilization is played by the game's"
-            " own AI at the hard level. The world report describes the game at the current turn and its history up"
-            " to it. A turn is one game turn. Each question asks about the game at or before its resolution turn."),
+            " own AI at the hard level. The world report describes the game at the start of the current turn and its"
+            " history up to it. A turn is one game turn. Each question asks about the game at or before its resolution turn."
+            " In FreeCiv, civilizations that make first contact start at war. A cease-fire lasts 16 turns and then"
+            " reverts to war unless the two sides agree to peace first; agreeing to peace starts an armistice, which"
+            " becomes peace on its own after 16 turns."),
         "time_unit": "turn",
     },
 }
