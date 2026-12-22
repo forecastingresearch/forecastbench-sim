@@ -771,6 +771,9 @@ dev = [
 freeciv = [
     { name = "freeciv-world" },
 ]
+llm = [
+    { name = "fbsim-llm" },
+]
 micropolis = [
     { name = "micropolis-world" },
 ]
@@ -778,6 +781,7 @@ micropolis = [
 [package.metadata]
 requires-dist = [
     { name = "fbsim-core", editable = "packages/fbsim-core" },
+    { name = "fbsim-llm", marker = "extra == 'llm'", editable = "packages/fbsim-llm" },
     { name = "freeciv-world", marker = "extra == 'freeciv'", editable = "worlds/freeciv" },
     { name = "google-cloud-run" },
     { name = "google-cloud-secret-manager" },
@@ -786,7 +790,7 @@ requires-dist = [
     { name = "micropolis-world", marker = "extra == 'micropolis'", editable = "worlds/micropolis" },
     { name = "pytest", marker = "extra == 'dev'" },
 ]
-provides-extras = ["dev", "micropolis", "freeciv"]
+provides-extras = ["dev", "micropolis", "freeciv", "llm"]
 
 [[package]]
 name = "fbsim-llm"

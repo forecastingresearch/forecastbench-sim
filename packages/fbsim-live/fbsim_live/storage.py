@@ -138,6 +138,8 @@ def _content_type(path: str) -> str:
         return "text/html; charset=utf-8"
     if path.endswith(".png"):
         return "image/png"
+    if path.endswith(".log"):
+        return "text/plain; charset=utf-8"
     if path.endswith(".cty"):
         return "application/octet-stream"
     return "application/x-ndjson" if path.endswith(".jsonl") else "application/json"

@@ -1,9 +1,10 @@
-"""The state of a round's worlds, from their bank manifests."""
+"""The state of a round's worlds and LLM forecasts, from their manifests."""
 
 import json
 
 from fbsim_live.context import JobContext
 from fbsim_live.envs import EnvError
+from fbsim_live.jobs.forecast_llm import transcripts_dir
 from fbsim_live.jobs.list_worlds import bank_path, world_ids_path, world_params_path
 
 
@@ -44,4 +45,20 @@ def print_round_status(ctx: JobContext, d: str, problems_only: bool = False) -> 
             continue
         line = f"  {r['world_id']}  {r['source'] or '?':<10} {r['role'] or '?':<7} {r['status']}"
         print(line + (f": {r['failure']}" if r["failure"] else ""))
+    return rows
+
+
+def print_forecast_status(ctx: JobContext, d: str, problems_only: bool = False) -> list[dict]:
+    """Print each model's forecast-llm progress (with problems_only, those not done); returns every manifest."""
+    paths = [p for p in ctx.private.list(transcripts_dir(d)) if p.endswith(".manifest.json")]
+    rows = [json.loads(got[0]) for p in paths if (got := ctx.private.read(p)) is not None]
+    if rows:
+        print(f"round {d}: LLM forecasts of {len(rows)} models")
+    for m in rows:
+        if problems_only and m["status"] == "done":
+            continue
+        line = f"  {m['model_run_key']}  {m['status']}: {m['n_answered']}/{m['n_questions']} questions answered"
+        if m["status"] == "running":
+            line += f" at {m['updated']}"
+        print(line + (f"; {m['failure']}" if m["failure"] else ""))
     return rows

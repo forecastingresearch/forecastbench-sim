@@ -49,12 +49,12 @@ uv run fbs --env dev --dry-run deploy          # print the builds and deploys, c
 uv run fbs --env dev cleanup-images            # delete every image version not tagged prod-*
 uv run fbs --env dev clear-buckets             # delete every object in the dev buckets
 uv run fbs --env dev setup-alerts              # email alert_email (envs.toml) when a dev job fails
-uv run fbs --env dev status --round D          # each world of round D and the status of its bank folder
+uv run fbs --env dev status --round D          # round D's worlds, and its LLM forecasts' progress
 uv run fbs --env dev upload-cities DIR         # put the SZONE city files in the private bucket
 uv run fbs --env dev approve --round D         # approve the checked question set (see publish-questions)
 ```
 
-- **Images.** Each job names an image (`base`, later one per simulator); `fbsim_live/admin.py` maps it to a
+- **Images.** Each job names an image (`base`, `llm` or a simulator's); `fbsim_live/admin.py` maps it to a
   Dockerfile in `docker/` and the repository paths its build needs. Images are tagged with the commit:
   `<image_repo>/fbs-<image>:<commit>`.
 - **`deploy`** needs a clean checkout; for prod also a commit on `origin/main` and, as for prod runs, a typed
@@ -267,6 +267,25 @@ needs a Dockerfile in `docker/` and an entry in `admin.IMAGES`.
   (`--yes` in scripts; in prod type `prod`, or `--yes-prod`). It writes `rounds/<D>/approval.json` with both
   sha256s, `approved_by` from `--by` or `git config user.name`, replacing an earlier approval with a
   conditional write (prod's object versioning keeps the old one).
+
+- **forecast-llm** (`--round D --models RUN [RUN ...]`, image `llm`) asks LLMs a round's published question set and
+  stores their forecast sets, with the prompts, parser and runner of `packages/fbsim-llm` (its README has the
+  details). Models are fri-utils model runs, by `model_run_key` or slug.
+  - One task per provider, so the cap on concurrent calls to a provider holds over all its models
+    (`--max-concurrent openai=10` changes one).
+  - Per model it writes, in the private bucket, the forecast set `forecasts/<D>/<D>.ForecastBench.<model_run_key>.json`
+    and, in `forecasts/transcripts/<D>/`, every call (`.llm-calls.jsonl`) and a manifest (`.manifest.json`); per
+    provider, a log of HTTP statuses and retries (`.run.log`). They are updated every 30 seconds during the run, and
+    `fbs --env <env> status --round D` shows the progress.
+  - A rerun, or Cloud Run's retry, starts from the saved calls and asks only what has no answer. Forecast sets are
+    rebuilt from the saved replies each time, so a rerun also applies a changed parser. If some question
+    still has no answer, the job fails and the manifest says `incomplete`; the forecast set holds the others.
+  - Two runs for the same model at once: the second to save stops.
+  - After the round's `forecast_due_date` it warns and asks y/n before starting, as `publish-questions` does; `--late`
+    skips the question.
+  - API keys come from the Secret Manager of the environment's `project`, under fri-utils' names
+    (`API_KEY_ANTHROPIC`, ...). For `local`, set `project` in the `[local]` section of the private `envs.toml`, or
+    `GOOGLE_CLOUD_PROJECT`. `--keys-file FILE` reads them from that `.env` file only, and does not work with `--cloud`.
 
 ## Tests
 

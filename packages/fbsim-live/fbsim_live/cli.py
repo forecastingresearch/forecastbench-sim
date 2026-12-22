@@ -72,9 +72,9 @@ def build_parser(jobs) -> argparse.ArgumentParser:
     p.add_argument("--yes", action="store_true", help="skip the typed confirmation")
     p = sub.add_parser("clear-buckets", help="delete every object in the buckets (local and dev only)")
     p.add_argument("--yes", action="store_true", help="skip the typed confirmation")
-    p = sub.add_parser("status", help="list a round's worlds with the status of their bank folders")
+    p = sub.add_parser("status", help="show a round's worlds, and its LLM forecasts' progress")
     p.add_argument("--round", required=True, metavar="D", help="round label (YYYY-MM-DD)")
-    p.add_argument("--problems", action="store_true", help="only the worlds that are not done")
+    p.add_argument("--problems", action="store_true", help="only the worlds and models that are not done")
     p = sub.add_parser("setup-alerts", help="email an address whenever a job logs a failure or a task dies")
     p.add_argument("--email", help="where the alerts go (default: the environment's alert_email)")
     p = sub.add_parser("upload-cities", help="put the SZONE city files (szone_cities.json) in the private bucket")
@@ -131,10 +131,11 @@ def main(argv: list[str] | None = None) -> None:
                 admin.cleanup_images(env, args.dry_run, args.yes)
             elif args.command == "status":
                 from fbsim_live.context import make_context
-                from fbsim_live.status import print_round_status
+                from fbsim_live.status import print_forecast_status, print_round_status
 
-                print_round_status(make_context("status", env, args.local_root, read_only=True), args.round,
-                                   args.problems)
+                ctx = make_context("status", env, args.local_root, read_only=True)
+                print_round_status(ctx, args.round, args.problems)
+                print_forecast_status(ctx, args.round, args.problems)
             elif args.command == "approve":
                 from fbsim_live.context import make_context
                 from fbsim_live.jobs.publish_questions import approval_path, approve
