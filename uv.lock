@@ -18,6 +18,7 @@ members = [
     "fbsim-benchmark",
     "fbsim-core",
     "fbsim-live",
+    "fbsim-llm",
     "freeciv-world",
     "micropolis-world",
     "pandemic-world",
@@ -734,6 +735,20 @@ requires-dist = [
     { name = "pytest", marker = "extra == 'dev'" },
 ]
 provides-extras = ["dev", "micropolis", "freeciv"]
+
+[[package]]
+name = "fbsim-llm"
+version = "0.1.0"
+source = { editable = "packages/fbsim-llm" }
+
+[package.optional-dependencies]
+dev = [
+    { name = "pytest" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "pytest", marker = "extra == 'dev'" }]
+provides-extras = ["dev"]
 
 [[package]]
 name = "filelock"

@@ -16,6 +16,7 @@ Adding a third is the [Adding a world](#adding-a-world) flow below.
 packages/fbsim-core/      # schema, resolver, registry, generator machinery,
                           # metrics, eval (models/sampling/difficulty)
 packages/fbsim-live/      # live benchmark jobs: the `fbs` CLI (see its README)
+packages/fbsim-llm/       # LLM forecasters: the stdlib prompt builder (see its README)
 worlds/freeciv/           # FreeCiv strategy-game world (CivRealm engine + benchmark)
 worlds/pandemic/          # Starsim SIR epidemic world (conditional vaccine forecasting)
 ```

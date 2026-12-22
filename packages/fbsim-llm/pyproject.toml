@@ -1,0 +1,21 @@
+[project]
+name = "fbsim-llm"
+version = "0.1.0"
+description = "LLM forecasters for the ForecastBench-Sim live benchmark."
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["fbsim_llm*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["--import-mode=importlib"]
