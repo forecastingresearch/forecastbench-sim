@@ -708,6 +708,7 @@ dependencies = [
     { name = "google-cloud-run" },
     { name = "google-cloud-secret-manager" },
     { name = "google-cloud-storage" },
+    { name = "matplotlib" },
 ]
 
 [package.optional-dependencies]
@@ -728,6 +729,7 @@ requires-dist = [
     { name = "google-cloud-run" },
     { name = "google-cloud-secret-manager" },
     { name = "google-cloud-storage" },
+    { name = "matplotlib" },
     { name = "micropolis-world", marker = "extra == 'micropolis'", editable = "worlds/micropolis" },
     { name = "pytest", marker = "extra == 'dev'" },
 ]

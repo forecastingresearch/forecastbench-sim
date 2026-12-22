@@ -4,6 +4,7 @@
   fbs --env dev --cloud list-worlds --round 2027-02-14
   fbs --env dev deploy                  # build missing images, then (re)deploy the Cloud Run jobs
   fbs --env dev status --round 2027-02-14
+  fbs --env dev approve --round 2027-02-14   # after reading publish-questions' checks and review page
 
 Writing to prod from here asks you to type "prod" first (or pass --yes-prod in scripts).
 """
@@ -25,7 +26,7 @@ from fbsim_live.envs import (
 from fbsim_live.registry import Job, load_jobs
 from fbsim_live.runners import run_here, submit
 
-ADMIN_COMMANDS = ("deploy", "cleanup-images", "clear-buckets", "status", "setup-alerts")
+ADMIN_COMMANDS = ("deploy", "cleanup-images", "clear-buckets", "status", "setup-alerts", "approve")
 
 
 def _global_args(ap: argparse.ArgumentParser) -> None:
@@ -76,6 +77,11 @@ def build_parser(jobs) -> argparse.ArgumentParser:
     p.add_argument("--problems", action="store_true", help="only the worlds that are not done")
     p = sub.add_parser("setup-alerts", help="email an address whenever a job logs a failure or a task dies")
     p.add_argument("--email", help="where the alerts go (default: the environment's alert_email)")
+    p = sub.add_parser("approve", help="approve a round's checked question set for publish-questions to publish")
+    p.add_argument("--round", required=True, metavar="D", help="round label (YYYY-MM-DD)")
+    p.add_argument("--note", default="", help="a note recorded in approval.json")
+    p.add_argument("--by", help="who approves (default: git config user.name)")
+    p.add_argument("--yes", action="store_true", help="skip the typed confirmation (not prod: use --yes-prod)")
     return ap
 
 
@@ -94,6 +100,17 @@ def confirm_prod(env: Env, job: Job, job_argv: list[str], image: str | None, yes
     if input('Type "prod" to continue: ').strip() != "prod":
         raise EnvError("not confirmed; nothing was written")
     return "prompt"
+
+
+def confirm_late(warning: str, yes: bool) -> None:
+    """Show a job's warning and ask y/n; `yes` (--late) only shows it."""
+    print(f"WARNING: {warning}", file=sys.stderr)
+    if yes:
+        return
+    if not sys.stdin.isatty():
+        raise EnvError("this needs a confirmation: run from a terminal, or pass --late")
+    if input("Continue anyway? [y/n] ").strip().lower() not in ("y", "yes"):
+        raise EnvError("not confirmed; nothing was run")
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -115,6 +132,15 @@ def main(argv: list[str] | None = None) -> None:
 
                 print_round_status(make_context("status", env, args.local_root, read_only=True), args.round,
                                    args.problems)
+            elif args.command == "approve":
+                from fbsim_live.context import make_context
+                from fbsim_live.jobs.publish_questions import approval_path, approve
+
+                if in_cloud_run():
+                    raise EnvError("approve is a person's command; it never runs on Cloud Run")
+                ctx = make_context("approve", env, args.local_root, read_only=True)
+                approve(ctx, args.round, args.by, args.note, args.yes, args.yes_prod)
+                print(f"wrote {ctx.private.root}/{approval_path(args.round)}; now run publish-questions again")
             elif args.command == "setup-alerts":
                 admin.setup_alerts(env, args.email or env.extra.get("alert_email"), args.dry_run)
             else:
@@ -129,6 +155,11 @@ def main(argv: list[str] | None = None) -> None:
         if args.cloud and (local := [f"--{a.replace('_', '-')}" for a in job.local_files if getattr(args, a, None)]):
             raise EnvError(f"{', '.join(local)} names a local file, which Cloud Run cannot read: run without --cloud")
         image = admin.check_deployed_code(job, env, args.dry_run) if args.cloud else None
+        if job.late is not None and not in_cloud_run():  # a Cloud Run task was confirmed when it was submitted
+            from fbsim_live.context import make_context
+
+            if warning := job.late(make_context(job.name, env, args.local_root, read_only=True), args):
+                confirm_late(warning, args.late or args.dry_run)
         confirmed = None
         if env.name == "prod" and not in_cloud_run() and not (args.cloud and args.dry_run):
             confirmed = confirm_prod(env, job, job_argv, image, args.yes_prod)

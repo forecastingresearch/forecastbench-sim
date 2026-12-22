@@ -8,6 +8,7 @@ dependencies = [
     "google-cloud-storage",
     "google-cloud-secret-manager",
     "google-cloud-run",
+    "matplotlib",  # publish-questions' review page
 ]
 
 [project.scripts]

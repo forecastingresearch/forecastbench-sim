@@ -50,6 +50,7 @@ uv run fbs --env dev cleanup-images            # delete every image version not 
 uv run fbs --env dev clear-buckets             # delete every object in the dev buckets
 uv run fbs --env dev setup-alerts              # email alert_email (envs.toml) when a dev job fails
 uv run fbs --env dev status --round D          # each world of round D and the status of its bank folder
+uv run fbs --env dev approve --round D         # approve the checked question set (see publish-questions)
 ```
 
 - **Images.** Each job names an image (`base`, later one per simulator); `fbsim_live/admin.py` maps it to a
@@ -91,8 +92,9 @@ uv run fbs --env dev status --round D          # each world of round D and the s
 ## Adding a job
 
 Write a function `(ctx: JobContext, args)` in `fbsim_live/jobs/`, decorate it with `@job(name, help=..., args=...)`
-(plus `image`, `cpu`, `memory`, `timeout`, `tasks` for a fan-out, and `local_files`, the names of the arguments
-that take a local file path, which `--cloud` then refuses), and import its module in
+(plus `image`, `cpu`, `memory`, `timeout`, `tasks` for a fan-out, `local_files`, the names of the arguments
+that take a local file path, which `--cloud` then refuses, and `late`, a warning to confirm before the job starts,
+which needs a `--late` argument to skip the question), and import its module in
 `fbsim_live/jobs/__init__.py`. It reads and writes only through `ctx.private` and `ctx.public`. A new image
 needs a Dockerfile in `docker/` and an entry in `admin.IMAGES`.
 
@@ -100,14 +102,14 @@ needs a Dockerfile in `docker/` and an entry in `admin.IMAGES`.
 
 - **list-worlds** expands `rounds/<D>/round.json` into `rounds/<D>/world_ids.jsonl`, one
   `bank/<world_id>/world_params.json` per world and the trunk ledgers `trunks/<trunk_id>.json`, then writes
-  `rounds/<D>/manifests/list-worlds.json`. It checks everything before writing: the round config (with each simulator's `report` options,
-  template ids and `quality_filter`, an empty `interventions`, and the `selection` block that `curate-round` will
-  use), one world per
-  trunk in the round (spares included), and that a reused trunk's snapshot turn is after every earlier world's
-  `snapshot_turn + max(horizons)`. It also rejects any world on a trunk the published paper used: those are
+  `rounds/<D>/manifests/list-worlds.json`. It checks everything before writing: the round config
+  (with each simulator's `report` options, template ids and `quality_filter`, an empty `interventions`, and the
+  `selection` block that `curate-round` will use), one world per trunk in the round (spares included), and that a
+  reused trunk's snapshot turn is after every earlier world's `snapshot_turn + max(horizons)`. It also rejects any
+  world on a trunk the published paper used: those are
   listed, with where each comes from, in `fbsim_live/paper_trunks.json` (Micropolis, FreeCiv and Starsim; the
   check applies to each simulator once `fbs` supports it, and the list refuses to load if its fields differ from
-  that simulator's trunk fields). `paper_trunk_error` is the check, for `publish-questions` to reuse. It
+  that simulator's trunk fields). `paper_trunk_error` is the check, which `publish-questions` reuses. It
   rejects the golden worlds' trunks too (`fbsim_live/golden.py`), whose histories are public. Rerunning is safe (after a done run it writes nothing); it refuses to run if `round.json` changed since any earlier run, crashed, failed or
   successful run. Micropolis and FreeCiv worlds are supported so far. Trunk seeds must be at least 1,000,000 (smaller
   ones are guessable, and the report check could not tell them from ordinary numbers), Micropolis horizons and
@@ -196,6 +198,64 @@ needs a Dockerfile in `docker/` and an entry in `admin.IMAGES`.
      (`curate_round.PUBLIC_FIELDS`), holds each world report once, and a `sources` block from `worlds.SOURCES`.
      `rounds/<D>/manifests/curate-round.json` records the chosen worlds, replacements, exclusions, counts per
      stratum, warnings, and wall time, CPU time and peak memory (`resources`).
+
+- **publish-questions** (one task, base image) checks the staged question set, has a person approve it, and
+  publishes it. It needs done `list-worlds` and `curate-round` runs with the same `round.json`, and runs in two
+  passes, so in practice twice per round:
+  1. *Checks*, while there is no valid `rounds/<D>/approval.json`: it writes `rounds/<D>/checks.json` (each
+     check's value, threshold and result; a failing check lists its rows in `rounds/<D>/checks/<name>.jsonl`;
+     the file also records the staged set's sha256) and the review page `rounds/<D>/review/` (below), prints the
+     failed blocking checks and where the page is, and stops; its manifest says `waiting for approval`. A rerun
+     rewrites both, so an approval given before it no longer applies.
+  2. *Publish*, once `fbs --env <env> approve --round D` has written an approval: only if the approval's
+     `checks_sha256` and `staged_question_set_sha256` match the current files, `checks.json` has
+     `all_blocking_passed`, and the `reuse` checks still pass when run again now (they depend on the date and
+     on other rounds; this rerun is recorded in the manifest, not in `checks.json`). It then copies the staged
+     `questions_<D>_fbs.json` byte for byte to the public bucket's `rounds/<D>/`, create-only. A rerun after
+     that writes nothing. An approval that no longer matches is ignored and the job does pass 1 again; an
+     approval never overrides a failed blocking check (delete `approval.json` to recheck after fixing one).
+
+  If the round's `forecast_due_date` is before today (UTC), it first warns and asks y/n where the command is typed,
+  also with `--cloud`; `--late` skips the question.
+
+  The checks, all blocking (`fbsim_live/jobs/publish_questions.py`):
+  - `schema.valid` (the file parses; every top-level field, question field, numeric block and world report is
+    there with a valid type; no conditions yet), `schema.matches_round` (`round`, `forecast_due_date` and the
+    `question_set` name match `round.json`), `schema.ids_unique`, `schema.world_reports` (each question's world
+    has a report with its snapshot turn and is a world of the round, each report has a question);
+  - `health.worlds_done` (every used world's manifest is `done`) and
+    `health.failed_continuations_share_max.<simulator>` (the largest failed share in `arms.jsonl`, against the
+    round's `quality_filter`);
+  - `resolution.ids_match` (the question set, the resolution set and the selected rows of `selection.jsonl`
+    hold the same ids, once each), `resolution.outcomes_complete` (n outcomes, no nulls), `resolution.binary_q`
+    (outcomes 0 or 1, q their mean, never 0 or 1), `resolution.numeric_summary` (mean and quantiles recomputed);
+  - `leak.seed_values_in_public_files` (no trunk or continuation seed of a used world, nor the draw seed, as a
+    whole number, as the generators' report check), `leak.fields_outside_allowlist`, `leak.private_fields` (no
+    `key`, `arm_id`, `q`, `outcomes`, `inclusion_prob`, `seed`, `params`, ... at any depth, and no arm or trunk
+    id);
+  - `reuse.ids_in_earlier_question_sets` (no world or question id of the set in another round's public question
+    set), `reuse.trunks_in_open_rounds` (per the trunk ledger: a round with an earlier snapshot on a used trunk has
+    its `forecast_due_date` before today, UTC, and none with a later one is published), `reuse.paper_trunks`
+    (`paper_trunk_error`, and the golden worlds'), `reuse.used_data` (each used world's `used_data.json` names
+    this round).
+
+  Not built yet: `similarity.lookup_excess_brier_mid`, which needs earlier rounds and a lookup baseline.
+
+  The review page, `rounds/<D>/review/index.html` with PNGs next to it and no JavaScript, shows the checks; per
+  source, the q of the selected binary questions by template family against the selected q of earlier rounds
+  in the environment (their `selection.jsonl`); and per used world the trunk's per-turn series up to the
+  snapshot (Micropolis from `aux/trunk_log.jsonl.gz`, FreeCiv from `aux/trunk_sgtables.json.gz`), a fan chart
+  (quantiles over the horizons of the question's group, from the bank's outcomes) for every metric a selected
+  numeric question uses, ten seeded-random selected questions with q (or the median) and the world report.
+  Locally the job prints the page's path; for dev and prod it prints a command that fetches it into
+  `fbs-review-<D>/` with `gcloud storage cp` and opens it.
+
+- **approve** (`fbs --env <env> approve --round D [--note TEXT] [--by NAME]`) is a person's command: it runs
+  here, never on Cloud Run. It prints the checks and where the review page is, refuses if a blocking check
+  failed, the staged set changed since the checks or the round is published, and asks you to type `approve`
+  (`--yes` in scripts; in prod type `prod`, or `--yes-prod`). It writes `rounds/<D>/approval.json` with both
+  sha256s, `approved_by` from `--by` or `git config user.name`, replacing an earlier approval with a
+  conditional write (prod's object versioning keeps the old one).
 
 ## Tests
 

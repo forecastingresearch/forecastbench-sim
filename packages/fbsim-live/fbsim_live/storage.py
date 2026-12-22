@@ -25,6 +25,8 @@ class Storage(Protocol):
 
     def write(self, path: str, data: bytes, expect: object) -> None: ...
 
+    def list(self, prefix: str) -> list[str]: ...
+
 
 class LocalStorage:
     """A folder on disk; tokens are content hashes. Not safe for concurrent writers."""
@@ -68,6 +70,14 @@ class LocalStorage:
         else:
             os.replace(tmp, p)
 
+    def list(self, prefix: str) -> list[str]:
+        """Paths of the objects under prefix (a folder), sorted."""
+        top = self._path(prefix)
+        if not top.is_dir():
+            return []
+        return sorted(p.relative_to(self.base).as_posix() for p in top.rglob("*")
+                      if p.is_file() and not p.name.startswith("."))
+
 
 class GcsStorage:
     """gs://bucket[/prefix]; tokens are object generations."""
@@ -108,6 +118,12 @@ class GcsStorage:
                 return
             raise Conflict(f"{self.root}/{path} already exists or changed since it was read") from None
 
+    def list(self, prefix: str) -> list[str]:
+        """Paths of the objects under prefix (a folder), sorted."""
+        start = self._name(prefix.strip("/")) + "/"
+        cut = len(self.prefix) + 1 if self.prefix else 0
+        return sorted(b.name[cut:] for b in self.bucket.client.list_blobs(self.bucket, prefix=start))
+
 
 def _umask() -> int:
     mask = os.umask(0)
@@ -118,6 +134,10 @@ def _umask() -> int:
 def _content_type(path: str) -> str:
     if path.endswith(".gz"):
         return "application/gzip"
+    if path.endswith(".html"):
+        return "text/html; charset=utf-8"
+    if path.endswith(".png"):
+        return "image/png"
     return "application/x-ndjson" if path.endswith(".jsonl") else "application/json"
 
 

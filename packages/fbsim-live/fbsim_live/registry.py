@@ -22,6 +22,7 @@ class Job:
     tasks: Callable[[JobContext, argparse.Namespace], int] | None = None  # fan-out; None means one task
     local_files: tuple[str, ...] = ()  # arguments naming local files: not allowed with --cloud
     after_wait: Callable[[JobContext, argparse.Namespace], None] | None = None  # prints a summary after --cloud --wait
+    late: Callable[[JobContext, argparse.Namespace], str | None] | None = None  # a warning to confirm before starting
 
     def cloud_job_name(self, env_name: str) -> str:
         return f"fbs-{env_name}-{self.name}"
