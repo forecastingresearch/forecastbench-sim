@@ -1,10 +1,10 @@
 name: fbsim-live tests
 on:
   pull_request:
-    paths: ["packages/fbsim-live/**", "packages/fbsim-core/**", "packages/fbsim-llm/**", "worlds/micropolis/**", "worlds/freeciv/**", "uv.lock", ".github/workflows/fbsim-live.yml"]
+    paths: ["packages/fbsim-live/**", "packages/fbsim-core/**", "packages/fbsim-benchmark/**", "packages/fbsim-llm/**", "worlds/micropolis/**", "worlds/freeciv/**", "uv.lock", ".github/workflows/fbsim-live.yml"]
   push:
     branches: [main]
-    paths: ["packages/fbsim-live/**", "packages/fbsim-core/**", "packages/fbsim-llm/**", "worlds/micropolis/**", "worlds/freeciv/**", "uv.lock", ".github/workflows/fbsim-live.yml"]
+    paths: ["packages/fbsim-live/**", "packages/fbsim-core/**", "packages/fbsim-benchmark/**", "packages/fbsim-llm/**", "worlds/micropolis/**", "worlds/freeciv/**", "uv.lock", ".github/workflows/fbsim-live.yml"]
 permissions:
   contents: read
 jobs:

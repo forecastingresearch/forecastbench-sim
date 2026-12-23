@@ -32,9 +32,11 @@ class Image:
 
 IMAGES = {
     "base": Image("packages/fbsim-live/docker/base.Dockerfile",
-                  ("pyproject.toml", "uv.lock", "packages/fbsim-core", "packages/fbsim-live")),
+                  ("pyproject.toml", "uv.lock", "packages/fbsim-core", "packages/fbsim-benchmark",
+                   "packages/fbsim-live")),
     "llm": Image("packages/fbsim-live/docker/llm.Dockerfile",
-                 ("pyproject.toml", "uv.lock", "packages/fbsim-core", "packages/fbsim-live", "packages/fbsim-llm")),
+                 ("pyproject.toml", "uv.lock", "packages/fbsim-core", "packages/fbsim-benchmark",
+                  "packages/fbsim-live", "packages/fbsim-llm")),
     "micropolis": Image("packages/fbsim-live/docker/micropolis.Dockerfile",
                         ("pyproject.toml", "uv.lock", "packages/fbsim-core", "packages/fbsim-benchmark",
                          "packages/fbsim-live", "worlds/micropolis"),

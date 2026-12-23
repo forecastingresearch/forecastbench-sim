@@ -7,4 +7,5 @@ from fbsim_live.jobs import (  # noqa: F401
     gen_micropolis,
     list_worlds,
     publish_questions,
+    score,
 )

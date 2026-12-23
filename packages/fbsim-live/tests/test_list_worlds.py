@@ -236,6 +236,9 @@ def test_concurrent_ledger_update(tmp_path):
     (lambda c: c["worlds"][0].update(report={"census": 1}), "census must be true or false"),
     (lambda c: c["worlds"][0].update(templates=["micropolis.B3"]), r"unknown template ids \['micropolis.B3'\]"),
     (lambda c: c["worlds"][0].update(templates=["micropolis.totalFunds"]), "not asked with report.censor_funds"),
+    (lambda c: c["worlds"][0].update(report={"censor_funds": False}), "totalFunds, which has no scale"),
+    (lambda c: c["worlds"][0].update(templates=["micropolis.totalFunds"], report={"censor_funds": False}),
+     "totalFunds, which has no scale"),
     (lambda c: c.pop("quality_filter"), "quality_filter.micropolis is missing"),
     (lambda c: c.update(quality_filter=[]), "quality_filter must be an object"),
     (lambda c: c["quality_filter"].update(starsim={}), "unknown simulators"),
@@ -254,9 +257,9 @@ def test_bad_configs(change, match):
 
 def test_good_settings_and_quality_filters():
     cfg = copy.deepcopy(CONFIG)
-    cfg["worlds"][0].update(templates=["micropolis.A25", "micropolis.totalFunds"], report={"censor_funds": False})
+    cfg["worlds"][0].update(templates=["micropolis.A25", "micropolis.cityPop"], report={"censor_funds": False})
     cfg["quality_filter"]["micropolis"]["max_failed_continuations_share"] = 0
-    assert parse_round_config(cfg, D1).worlds[0].settings["templates"] == ["micropolis.A25", "micropolis.totalFunds"]
+    assert parse_round_config(cfg, D1).worlds[0].settings["templates"] == ["micropolis.A25", "micropolis.cityPop"]
 
 
 def test_micropolis_cities_match_the_engine():

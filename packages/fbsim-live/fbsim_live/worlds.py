@@ -25,7 +25,8 @@ FREECIV_MIN_SNAPSHOT = 50  # the serializer behind the report needs 50 turns
 FREECIV_TEMPLATES = ("score", "cities", "techs", "gold", "alive", "cities_at_least", "cities_fewer", "techs_at_least",
                      "score_at_least", "knows_tech", "government", "war", "alliance", "wonder")
 MIN_TRUNK_SEED = 10**6  # small seeds are guessable and look like ordinary numbers in reports
-# gen-micropolis's templates: binary questions A1-A25 and the numeric metrics (totalFunds only without censor_funds).
+# gen-micropolis's templates: binary questions A1-A25 and the numeric metrics (totalFunds only without censor_funds;
+# check_settings refuses it for now, as it has no scale).
 MICROPOLIS_BINARY_TEMPLATES = tuple(f"A{i}" for i in range(1, 26))
 MICROPOLIS_NUMERIC_TEMPLATES = ("cityPop", "totalFunds", "trafficAverage", "pollutionAverage", "crimeAverage",
                                 "landValueAverage")
@@ -94,6 +95,10 @@ class MicropolisWorld:
             if unknown := sorted(set(settings["templates"]) - known):
                 note = " (totalFunds is not asked with report.censor_funds)" if "micropolis.totalFunds" in unknown else ""
                 raise ValueError(f"templates: unknown template ids {unknown}{note}")
+        asks_funds = settings["templates"] == "all" or "micropolis.totalFunds" in settings["templates"]
+        if asks_funds and not r["censor_funds"]:
+            raise ValueError("report.censor_funds false asks totalFunds, which has no scale to score it with"
+                             " (scales.py): list the templates without it")
 
 
 @dataclass(frozen=True)

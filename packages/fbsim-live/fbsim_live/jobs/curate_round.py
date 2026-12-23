@@ -21,6 +21,7 @@ from fbsim_live.jobs.list_worlds import (
 from fbsim_live.jobs.list_worlds import manifest_path as list_worlds_manifest_path
 from fbsim_live.registry import job
 from fbsim_live.roundcfg import BANDED, QBand, RoundConfig, Selection, load_round_config
+from fbsim_live.scales import ScaleError, numeric_basis
 from fbsim_live.storage import ABSENT, ANY, Conflict, Storage
 from fbsim_live.worlds import SOURCES
 
@@ -312,7 +313,8 @@ def selection_line(c: Candidate, d: str) -> dict:
             "m": c.m, "selected": c.selected, "inclusion_prob": float(c.pi)}
 
 
-def resolution_entry(c: Candidate, r: dict) -> dict:
+def resolution_entry(c: Candidate, r: dict, basis) -> dict:
+    """basis: the world's scales.numeric_basis."""
     q = c.question
     binary = q["question_type"] == "binary"
     entry = {"id": c.id, "group_id": q["group_id"], "source": q["source"], "resolved_to": r["q"] if binary else None,
@@ -321,7 +323,9 @@ def resolution_entry(c: Candidate, r: dict) -> dict:
              "horizon": q["horizon"], "resolution_turn": q["resolution_turn"], "condition_type": None,
              "stratum": c.stratum, "inclusion_prob": float(c.pi)}
     if not binary:
-        entry |= {"quantile_levels": q["numeric"]["quantile_levels"], "summary": r["summary"]}
+        scale, value = basis(q)
+        entry |= {"quantile_levels": q["numeric"]["quantile_levels"], "scale": scale, "snapshot_value": value,
+                  "summary": r["summary"]}
     return entry | {"n": r["n"], "continuations": r["continuations"], "outcomes": r["outcomes"]}
 
 
@@ -453,14 +457,15 @@ def curate_round(ctx: JobContext, d: str) -> dict:
         entries, reports = {}, {}
         for wid, cs in by_world.items():
             res = {r["id"]: r for r in _read_jsonl(storage, bank_path(wid, "resolutions.jsonl"))}
-            entries |= {c.id: resolution_entry(c, res[c.id]) for c in cs}
+            basis = numeric_basis(storage, cs[0].question["source"], wid)
+            entries |= {c.id: resolution_entry(c, res[c.id], basis) for c in cs}
             reports[wid] = _read_json(storage, bank_path(wid, "world_report.json"))
         cfg_raw = json.loads(got[0])
         write_once(storage, resolution_set_path(d), dumps({
             "round": d, "forecast_due_date": cfg_raw["forecast_due_date"], "question_set": question_set_name(d),
             "resolutions": [entries[c.id] for c in selected]}))
         write_once(storage, question_set_path(d), dumps(question_set(cfg_raw, d, selected, reports)))
-    except (CurateRoundError, Conflict) as e:
+    except (CurateRoundError, ScaleError, Conflict) as e:
         manifest.update(status="failed", failure=str(e), finished=now(), resources=meter.usage())
         storage.write(manifest_path(d), dumps(manifest), expect=ANY)
         raise CurateRoundError(f"{e}\nsome files may have been written; fix the cause and rerun") from e

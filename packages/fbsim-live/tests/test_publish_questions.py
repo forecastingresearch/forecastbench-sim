@@ -383,3 +383,16 @@ def test_review_location_fetches_the_folder_contents(tmp_path):
         f" && open fbs-review-{D}/index.html")
     local = LocalStorage(tmp_path)
     assert pq.review_location(local, D) == f"{local.root}/rounds/{D}/review/index.html"
+
+
+def test_numeric_questions_need_a_scale(tmp_path):
+    ctx = curated(tmp_path)
+    path = cr.resolution_set_path(D)
+    res = json.loads(ctx.private.read(path)[0])
+    numeric = [r for r in res["resolutions"] if r["question_type"] == "numeric"]
+    assert {(r["source"], r["scale"]) for r in numeric if r["template_family"] in ("score", "cityPop")} == {
+        ("freeciv", 70), ("micropolis", 20_048)}  # the constant; the mean of 20,000 to 20,096
+    del numeric[0]["scale"]
+    ctx.private.write(path, json.dumps(res).encode(), expect="any")
+    assert not pq.publish_questions(ctx, D)["all_blocking_passed"]
+    assert by_name(tmp_path)["resolution.numeric_scale"]["value"] == 1

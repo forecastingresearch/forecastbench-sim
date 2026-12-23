@@ -86,7 +86,8 @@ def test_deploy_dry_run_changes_nothing(gc, capsys):
 
 def test_deploy_build_config(tmp_path):
     cmds, config = admin.build_commands(DEV, "base", "abc123", tmp_path)
-    assert cmds[0][-6:] == ["abc123", "--", "pyproject.toml", "uv.lock", "packages/fbsim-core", "packages/fbsim-live"]
+    assert cmds[0][-7:] == ["abc123", "--", "pyproject.toml", "uv.lock", "packages/fbsim-core",
+                             "packages/fbsim-benchmark", "packages/fbsim-live"]
     args = config["steps"][0]["args"]
     assert args[args.index("-f") + 1] == "packages/fbsim-live/docker/base.Dockerfile"
     assert "FBS_COMMIT=abc123" in args and config["images"] == ["reg/proj/fbs/fbs-base:abc123"]
@@ -374,3 +375,11 @@ def test_setup_alerts_needs_an_address(monkeypatch):
     env = Env(name="dev", kind="gcp", buckets={"private": "p", "public": "q"}, project="proj")
     with pytest.raises(EnvError, match="alert_email"):
         admin.setup_alerts(env, None, dry_run=True)
+
+
+@pytest.mark.parametrize("image", sorted(admin.IMAGES))
+def test_builds_get_every_path_their_dockerfile_copies(image):
+    spec = admin.IMAGES[image]
+    lines = (admin.REPO_ROOT / spec.dockerfile).read_text().splitlines()
+    copied = [p for line in lines if line.startswith("COPY ") and "--from" not in line for p in line.split()[1:-1]]
+    assert copied and all(any(p == s or p.startswith(s + "/") for s in spec.paths) for p in copied)

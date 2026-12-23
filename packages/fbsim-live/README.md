@@ -204,7 +204,8 @@ needs a Dockerfile in `docker/` and an entry in `admin.IMAGES`.
      for every chosen world first (a claim held by another round stops the job; the same round's is accepted),
      then `rounds/<D>/selection.jsonl` (every pool candidate, selected or not, with its stratum, cell, subject,
      `N`, `k`, `k_expected`, `S`, `m` and `inclusion_prob`), `rounds/<D>/resolutions_<D>.json` (each selected
-     question's outcomes from the bank, its stratum and π) and the staged question set
+     question's outcomes from the bank, its stratum and π, and for numeric questions the scale and the value at
+     the snapshot that `score` uses, from `scales.py`) and the staged question set
      `rounds/<D>/questions_<D>_fbs.json`. That file is built from an allowlist of question fields
      (`curate_round.PUBLIC_FIELDS`), holds each world report once, and a `sources` block from `worlds.SOURCES`.
      `rounds/<D>/manifests/curate-round.json` records the chosen worlds, replacements, exclusions, counts per
@@ -239,7 +240,8 @@ needs a Dockerfile in `docker/` and an entry in `admin.IMAGES`.
     round's `quality_filter`);
   - `resolution.ids_match` (the question set, the resolution set and the selected rows of `selection.jsonl`
     hold the same ids, once each), `resolution.outcomes_complete` (n outcomes, no nulls), `resolution.binary_q`
-    (outcomes 0 or 1, q their mean, never 0 or 1), `resolution.numeric_summary` (mean and quantiles recomputed);
+    (outcomes 0 or 1, q their mean, never 0 or 1), `resolution.numeric_summary` (mean and quantiles recomputed),
+    `resolution.numeric_scale` (a positive scale and a snapshot value);
   - `leak.seed_values_in_public_files` (no trunk or continuation seed of a used world, nor the draw seed, as a
     whole number, as the generators' report check), `leak.fields_outside_allowlist`, `leak.private_fields` (no
     `key`, `arm_id`, `q`, `outcomes`, `inclusion_prob`, `seed`, `params`, ... at any depth, and no arm or trunk
@@ -286,6 +288,28 @@ needs a Dockerfile in `docker/` and an entry in `admin.IMAGES`.
   - API keys come from the Secret Manager of the environment's `project`, under fri-utils' names
     (`API_KEY_ANTHROPIC`, ...). For `local`, set `project` in the `[local]` section of the private `envs.toml`, or
     `GOOGLE_CLOUD_PROJECT`. `--keys-file FILE` reads them from that `.env` file only, and does not work with `--cloud`.
+
+- **score** (`--round D`, base image) scores every forecast set in `forecasts/<D>/` against the round's resolution
+  set, with the paper's scores. All are excess scores: 0 for a forecaster who knows the true distribution of the
+  outcomes, higher is worse. f is the forecast, q the share of continuations that resolved YES.
+  - Binary, q > 0.05: the excess Brier score, (f − q)².
+  - Binary, q ≤ 0.05 (tail): the excess cross-entropy, KL(q ‖ f) in bits, with f clipped to 0.001–0.999.
+  - Numeric: the excess nCRPS, that is the CRPS of the five quantiles over all the outcomes, minus the CRPS of the
+    outcomes' own quantiles, over the question's scale. The scale is, for Micropolis, the metric's mean over the
+    city's turns up to the snapshot (with a floor per metric) and, for FreeCiv, a constant per metric
+    (`fbsim_live/scales.py`).
+  - The three are never combined. The job prints each model's mean of each, per simulator, weighted by
+    1/`inclusion_prob`.
+  - A question without a usable forecast (none, a probability outside 0–1, quantiles that decrease or are beyond
+    ±1e15) is imputed:
+    0.5, or all five quantiles at the value the quantity had at the snapshot. A forecast set with more than 5% of
+    all its questions, or of its binary or numeric ones, imputed is left out of the round.
+  - A file that is not a forecast set of this round (another question set, unknown or repeated question ids) is
+    rejected; the others are still scored.
+  - It writes `rounds/<D>/scores_<D>.jsonl`, a line per scored forecast set and question (`metric` names the score
+    that counts), and `rounds/<D>/manifests/score.json`, with the means and each forecast set's status (`scored`,
+    `left out`, `rejected`) and reason. A rerun scores everything again and replaces both; one that fails replaces
+    only the manifest.
 
 ## Tests
 

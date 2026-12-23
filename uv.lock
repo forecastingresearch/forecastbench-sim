@@ -567,6 +567,7 @@ name = "fbsim-live"
 version = "0.1.0"
 source = { editable = "packages/fbsim-live" }
 dependencies = [
+    { name = "fbsim-benchmark" },
     { name = "fbsim-core" },
     { name = "google-cloud-run" },
     { name = "google-cloud-secret-manager" },
@@ -590,6 +591,7 @@ micropolis = [
 
 [package.metadata]
 requires-dist = [
+    { name = "fbsim-benchmark", editable = "packages/fbsim-benchmark" },
     { name = "fbsim-core", editable = "packages/fbsim-core" },
     { name = "fbsim-llm", marker = "extra == 'llm'", editable = "packages/fbsim-llm" },
     { name = "freeciv-world", marker = "extra == 'freeciv'", editable = "worlds/freeciv" },

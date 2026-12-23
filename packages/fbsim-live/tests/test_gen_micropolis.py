@@ -48,7 +48,7 @@ def test_round_config_knows_every_template():
         ids = [t["template_id"].removeprefix("micropolis.") for t in gm.candidate_templates("all", censor)]
         assert sorted(ids) == sorted(t for t in worlds.MICROPOLIS_BINARY_TEMPLATES + worlds.MICROPOLIS_NUMERIC_TEMPLATES
                                      if not (censor and t == "totalFunds"))
-    gm.check_settings({"templates": [f"micropolis.{t}" for t in ids], "interventions": [],
+    gm.check_settings({"templates": [f"micropolis.{t}" for t in ids if t != "totalFunds"], "interventions": [],
                        "report": {"censor_funds": False}})
 
 

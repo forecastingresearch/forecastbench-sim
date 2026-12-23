@@ -10,6 +10,7 @@ ENV UV_PYTHON_DOWNLOADS=never UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy
 WORKDIR /app
 COPY pyproject.toml uv.lock ./
 COPY packages/fbsim-core packages/fbsim-core
+COPY packages/fbsim-benchmark packages/fbsim-benchmark
 COPY packages/fbsim-live packages/fbsim-live
 COPY packages/fbsim-llm packages/fbsim-llm
 # fbsim_core.local recognizes a checkout by packages/fbsim-core and worlds/.

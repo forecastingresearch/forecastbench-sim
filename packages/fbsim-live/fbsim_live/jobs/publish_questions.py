@@ -298,7 +298,7 @@ def resolution_checks(data: RoundData) -> list:
         have, want = Counter(ids), Counter(qids)
         match += [{"id": i, "in": name, "count": have[i], "in_question_set": want[i]}
                   for i in sorted(set(have) | set(want), key=str) if have[i] != want[i]]
-    outcomes, binary, numeric = [], [], []
+    outcomes, binary, numeric, scales = [], [], [], []
     for e in entries:
         out, n = e.get("outcomes"), e.get("n")
         if not isinstance(out, list) or len(out) != n or not n or any(x is None for x in out):
@@ -320,10 +320,14 @@ def resolution_checks(data: RoundData) -> list:
                 _close(qs[str(x)], quantile(out, x)) for x in levels)
             if bad:
                 numeric.append({"id": e["id"], "summary": s, "problem": "the summary does not match the outcomes"})
+            scale, value = e.get("scale"), e.get("snapshot_value")
+            if not isinstance(scale, (int, float)) or scale <= 0 or not isinstance(value, (int, float)):
+                scales.append({"id": e["id"], "scale": scale, "snapshot_value": value})
     return [check("resolution.ids_match", "resolution", len(match), "==", 0, match),
             check("resolution.outcomes_complete", "resolution", len(outcomes), "==", 0, outcomes),
             check("resolution.binary_q", "resolution", len(binary), "==", 0, binary),
-            check("resolution.numeric_summary", "resolution", len(numeric), "==", 0, numeric)]
+            check("resolution.numeric_summary", "resolution", len(numeric), "==", 0, numeric),
+            check("resolution.numeric_scale", "resolution", len(scales), "==", 0, scales)]
 
 
 RUN = re.compile(r"[\d,]+")

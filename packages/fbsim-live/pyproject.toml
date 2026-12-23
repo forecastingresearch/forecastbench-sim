@@ -5,6 +5,7 @@ description = "Pipeline jobs for the ForecastBench-Sim live benchmark."
 requires-python = ">=3.11"
 dependencies = [
     "fbsim-core==0.1.0",
+    "fbsim-benchmark==0.3.0",  # score's formulas
     "google-cloud-storage",
     "google-cloud-secret-manager",
     "google-cloud-run",
@@ -33,6 +34,7 @@ fbsim_live = ["envs.toml", "paper_trunks.json", "szone_cities.json"]
 
 [tool.uv.sources]
 fbsim-core = { workspace = true }
+fbsim-benchmark = { workspace = true }
 micropolis-world = { workspace = true }
 freeciv-world = { workspace = true }
 fbsim-llm = { workspace = true }

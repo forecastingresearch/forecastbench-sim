@@ -1,6 +1,7 @@
 """curate-round against a synthetic bank in a local folder."""
 
 import copy
+import gzip
 import json
 import random
 from collections import Counter, defaultdict
@@ -96,6 +97,14 @@ def fake_world(storage: LocalStorage, wid: str, status: str = "done") -> None:
     storage.write(f"bank/{wid}/resolutions.jsonl", rows(rs), expect="any")
     storage.write(f"bank/{wid}/world_report.json", json.dumps(
         {"world_id": wid, "source": src, "snapshot_turn": S, "text": f"report of {wid}"}).encode(), expect="any")
+    if src == "micropolis":
+        log = [{"cityPop": 20_000 + t, "crimeAverage": 7} for t in range(S + 1)]
+        storage.write(f"bank/{wid}/aux/trunk_log.jsonl.gz", gzip.compress(rows(log)), expect="any")
+    else:
+        civs = dict(enumerate(("Danish", "Zulu", "Inca", "Maya")))
+        storage.write(f"bank/{wid}/aux/snapshot.json", json.dumps(
+            {"turn": S, "nations": civs, "alive": dict.fromkeys(civs, True),
+             "score": {p: 30 + p for p in civs}}).encode(), expect="any")
     storage.write(f"bank/{wid}/manifest.json", json.dumps({"status": status}).encode(), expect="any")
 
 
