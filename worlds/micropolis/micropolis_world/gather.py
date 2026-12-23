@@ -14,8 +14,7 @@ from collections import Counter, defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-
-from fbsim_core.evaluation.models import get_models
+from types import SimpleNamespace
 
 from . import messages as msg
 from . import module_globals as g
@@ -245,7 +244,6 @@ def gather_raw_responses(
             paths.batch_dir(bid).mkdir(parents=True, exist_ok=True)
             ppaths[bid].write_text(prompt)
 
-    models = get_models(model_names)
     rpaths = {
         (bid, model_name): paths.response_path(bid, model_name, phashes[bid])
         for bid in batches
@@ -267,20 +265,16 @@ def gather_raw_responses(
     # time means the call failed this run.
     raws: RawResponses = {}
     jobs: list[PromptJob] = []
-    for model_name, model in zip(model_names, models):
+    for model_name in model_names:
         for bid in batches:
             key = (bid, model_name)
             if rpaths[key].exists():
                 raws[key] = rpaths[key].read_text()
             elif not cache_only:
-                # prompt_model_async rather than model.get_response, because
-                # the finish reason is what distinguishes a model that answered
-                # badly from one that never got to answer at all, and the usage
-                # is what it cost either way.
                 jobs.append(
                     PromptJob(
                         key=key,
-                        model=model,
+                        model=SimpleNamespace(id=model_name),
                         model_name=model_name,
                         messages=[{"role": "user", "content": prompts[bid]}],
                     )

@@ -21,7 +21,7 @@ uv pip check --python .venv-micropolis/bin/python
 For cached offline installation, add `--offline` to all uv commands (including the build helper). An optional `--find-links /path/to/wheelhouse` on installation supplies locally available dependencies. Offline mode fails on missing dependencies; it does not download. These packages do not install the engine. Full `uv sync` additionally installs other worlds' dependencies.
 
 ```sh
-LITELLM_LOCAL_MODEL_COST_MAP=True uv run --offline --no-project --python .venv-micropolis/bin/python -m pytest -q worlds/micropolis/tests
+uv run --offline --no-project --python .venv-micropolis/bin/python -m pytest -q worlds/micropolis/tests
 uv run --offline --no-project --python .venv-micropolis/bin/python -m pytest -q --import-mode=importlib packages/fbsim-core/tests packages/fbsim-benchmark/tests
 uv run --offline --no-project --python .venv-micropolis/bin/python worlds/micropolis/scripts/run_sim.py --help
 ```

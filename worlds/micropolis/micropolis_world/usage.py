@@ -1,6 +1,6 @@
 """Per-call token and cost accounting for the model calls this world makes.
 
-prompt_model() is the one place micropolis talks to an LLM, so it is the one
+prompt_model_async() is the one place micropolis talks to an LLM, so it is the one
 place tokens and dollars can be read off a reply; this module holds the record
 it produces and the LiteLLM-shaped reading of it.
 

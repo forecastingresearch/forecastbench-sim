@@ -2,8 +2,7 @@
 
 The client is stubbed by replacing the name prompt_model_async binds — patching
 llm_backend.acompletion works only because the import happens inside the
-function body, exactly like prompt_model's (see test_usage.py's `calls`
-fixture). Errors are raised as the backend's own classes, which is what the
+function body. Errors are raised as the backend's own classes, which is what the
 retry loop catches whichever backend llm_backend has live. All tests drive the
 async code with asyncio.run, so no async test plugin is needed and nothing here
 calls a model or needs a key.
@@ -11,9 +10,9 @@ calls a model or needs a key.
 
 import asyncio
 import time
+from types import SimpleNamespace
 
 import pytest
-from fbsim_core.evaluation.models import LiteLLMModel
 from test_usage import make_response
 
 from micropolis_world import llm_backend
@@ -44,7 +43,7 @@ def calls(monkeypatch):
 def job(model_id: str, content: str = "hi") -> PromptJob:
     return PromptJob(
         key=model_id,
-        model=LiteLLMModel(model_id),
+        model=SimpleNamespace(id=model_id),
         model_name=model_id,
         messages=[{"role": "user", "content": content}],
     )
@@ -79,7 +78,7 @@ def test_format_eta_switches_to_minutes():
 def test_returns_text_finish_reason_and_usage(calls):
     got = asyncio.run(
         prompt_model_async(
-            LiteLLMModel("openai/gpt-4o"),
+            SimpleNamespace(id="openai/gpt-4o"),
             [{"role": "user", "content": "hi"}],
         )
     )
@@ -93,7 +92,7 @@ def test_returns_text_finish_reason_and_usage(calls):
 
 
 def test_sends_backend_id_and_no_sampling_params(calls):
-    """The kwargs must match sync prompt_model's for the same model."""
+    """The model slug goes out unchanged, with no sampling parameters or output cap."""
     model_ids = [
         "google/gemini-2.5-flash",
         "openai/gpt-4o",
@@ -103,7 +102,7 @@ def test_sends_backend_id_and_no_sampling_params(calls):
     for model_id in model_ids:
         asyncio.run(
             prompt_model_async(
-                LiteLLMModel(model_id),
+                SimpleNamespace(id=model_id),
                 [{"role": "user", "content": "hi"}],
             )
         )
@@ -121,7 +120,7 @@ def test_owns_retries_and_disables_client_and_sdk_retries(calls):
     """Both silent retry layers must be off so our warning loop sees each 429."""
     asyncio.run(
         prompt_model_async(
-            LiteLLMModel("openai/gpt-4o"),
+            SimpleNamespace(id="openai/gpt-4o"),
             [{"role": "user", "content": "hi"}],
             num_retries=7,
             timeout=123.0,
@@ -147,7 +146,7 @@ def test_retries_rate_limits_with_a_stderr_warning(monkeypatch, capsys):
 
     got = asyncio.run(
         prompt_model_async(
-            LiteLLMModel("openai/gpt-4o"),
+            SimpleNamespace(id="openai/gpt-4o"),
             [{"role": "user", "content": "hi"}],
         )
     )
@@ -174,7 +173,7 @@ def test_raises_once_the_retry_budget_is_spent(monkeypatch, capsys):
     with pytest.raises(llm_backend.RateLimitError):
         asyncio.run(
             prompt_model_async(
-                LiteLLMModel("openai/gpt-4o"),
+                SimpleNamespace(id="openai/gpt-4o"),
                 [{"role": "user", "content": "hi"}],
                 num_retries=2,
             )
@@ -201,7 +200,7 @@ def test_transient_errors_retry_but_client_errors_raise_immediately(
 
     got = asyncio.run(
         prompt_model_async(
-            LiteLLMModel("openai/gpt-4o"),
+            SimpleNamespace(id="openai/gpt-4o"),
             [{"role": "user", "content": "hi"}],
         )
     )
@@ -219,7 +218,7 @@ def test_transient_errors_retry_but_client_errors_raise_immediately(
     with pytest.raises(llm_backend.AuthenticationError):
         asyncio.run(
             prompt_model_async(
-                LiteLLMModel("openai/gpt-4o"),
+                SimpleNamespace(id="openai/gpt-4o"),
                 [{"role": "user", "content": "hi"}],
             )
         )
@@ -233,7 +232,7 @@ def test_passes_the_message_list_through_verbatim(calls):
         {"role": "assistant", "content": "hello"},
         {"role": "user", "content": "and again"},
     ]
-    asyncio.run(prompt_model_async(LiteLLMModel("openai/gpt-4o"), conversation))
+    asyncio.run(prompt_model_async(SimpleNamespace(id="openai/gpt-4o"), conversation))
     assert calls[0]["messages"] == conversation
 
 
@@ -326,7 +325,7 @@ def test_captures_failures_per_job_and_continues(monkeypatch):
 def test_first_try_success_reports_no_retries(calls):
     got = asyncio.run(
         prompt_model_async(
-            LiteLLMModel("openai/gpt-4o"),
+            SimpleNamespace(id="openai/gpt-4o"),
             [{"role": "user", "content": "hi"}],
         )
     )
