@@ -12,7 +12,7 @@ These interfaces process cached data. They do not replace world engines, live ev
 
 FreeCiv uses quantiles .05/.25/.50/.75/.95; Micropolis and Starsim use .10/.25/.50/.75/.90. Matching these quantiles need not identify a full distribution. The preserved native functions have different signatures and conventions; they are not substitutes for one another merely because their names resemble each other.
 
-See NATIVE_INTERFACES.md for each parser's arguments and missing-value convention. In particular, strict Starsim binary parsing and historical Starsim JSON parsing are not the last-number/clamping parser in worlds/pandemic/pandemic_world/scale_eval.py. No existing public parser is replaced. FreeCiv accepts some bare percentages, Micropolis requires the percent sign, and historical Starsim continuous parsing sorts nonnegative values. These are retained behaviors, not a newly standardized repair policy. Paper missingness and eligibility rules remain paper-specific.
+See NATIVE_INTERFACES.md for each parser's arguments and missing-value convention. No existing public parser is replaced. FreeCiv accepts some bare percentages, Micropolis requires the percent sign, and historical Starsim continuous parsing sorts nonnegative values. These are retained behaviors, not a newly standardized repair policy. Paper missingness and eligibility rules remain paper-specific.
 
 The fixtures contain invented values and synthetic response snippets, not administered prompts or real forecasts. Cached trajectory conversion tests do not run a simulator. The package imports no model provider or world engine. Core's existing dependency metadata still installs provider libraries; changing that layering is outside this additive change.
 

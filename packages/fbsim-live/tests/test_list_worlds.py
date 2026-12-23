@@ -35,6 +35,7 @@ CONFIG = {
         {"simulator": "micropolis", "role": "primary", "city": "kyoto", "disasters": True, "game_level": 0, "trunk_seed": 771023485},
         {"simulator": "micropolis", "role": "spare", "city": "haight", "disasters": True, "game_level": 2, "trunk_seed": 1301947265, "snapshot_turn": 1440},
     ],
+    "selection": {"n_questions": {"micropolis": {"binary": 10, "numeric": 2}}, "exclude": {"q_le": 0.0, "q_ge": 1.0}, "conditional": {"natural": 0, "interventional": 0}},
 }
 
 
@@ -235,6 +236,9 @@ def test_concurrent_ledger_update(tmp_path):
     (lambda c: c["worlds"][0].update(report={"census": 1}), "census must be true or false"),
     (lambda c: c["worlds"][0].update(templates=["micropolis.B3"]), r"unknown template ids \['micropolis.B3'\]"),
     (lambda c: c["worlds"][0].update(templates=["micropolis.totalFunds"]), "not asked with report.censor_funds"),
+    (lambda c: c["worlds"][0].update(report={"censor_funds": False}), "totalFunds, which has no scale"),
+    (lambda c: c["worlds"][0].update(templates=["micropolis.totalFunds"], report={"censor_funds": False}),
+     "totalFunds, which has no scale"),
     (lambda c: c.pop("quality_filter"), "quality_filter.micropolis is missing"),
     (lambda c: c.update(quality_filter=[]), "quality_filter must be an object"),
     (lambda c: c["quality_filter"].update(starsim={}), "unknown simulators"),
@@ -253,9 +257,9 @@ def test_bad_configs(change, match):
 
 def test_good_settings_and_quality_filters():
     cfg = copy.deepcopy(CONFIG)
-    cfg["worlds"][0].update(templates=["micropolis.A25", "micropolis.totalFunds"], report={"censor_funds": False})
+    cfg["worlds"][0].update(templates=["micropolis.A25", "micropolis.cityPop"], report={"censor_funds": False})
     cfg["quality_filter"]["micropolis"]["max_failed_continuations_share"] = 0
-    assert parse_round_config(cfg, D1).worlds[0].settings["templates"] == ["micropolis.A25", "micropolis.totalFunds"]
+    assert parse_round_config(cfg, D1).worlds[0].settings["templates"] == ["micropolis.A25", "micropolis.cityPop"]
 
 
 def test_micropolis_cities_match_the_engine():
@@ -314,7 +318,9 @@ def test_list_worlds_rejects_a_golden_trunk(tmp_path, simulator):
     cfg = copy.deepcopy(CONFIG)
     cfg["defaults"]["freeciv"] = dict(cfg["defaults"]["micropolis"], snapshot_turn=60, horizons=[20], report={})
     cfg["quality_filter"]["freeciv"] = {"max_failed_continuations_share": 0.02}
-    cfg["worlds"][1] = {"role": "primary", **trunk, "snapshot_turn": w["snapshot_turn"] + 500}
+    if simulator == "freeciv":
+        cfg["selection"]["n_questions"]["freeciv"] = {"binary": 10, "numeric": 2}
+    cfg["worlds"][1] ={"role": "primary", **trunk, "snapshot_turn": w["snapshot_turn"] + 500}
     with pytest.raises(ListWorldsError, match=rf"worlds\[1\] .*{simulator} golden world"):
         run(setup(tmp_path, cfg))
     assert not (tmp_path / "bank").exists()
@@ -327,7 +333,8 @@ FREECIV_CONFIG = {**CONFIG, "defaults": {"freeciv": {"snapshot_turn": 60, "horiz
                   "quality_filter": {"freeciv": {"max_failed_continuations_share": 0.1,
                                                  "min_alive_civs_at_snapshot": 3}},
                   "worlds": [{"simulator": "freeciv", "role": "primary", "n_players": 5, "barbarians": True,
-                              "trunk_seed": 2_000_001}]}
+                              "trunk_seed": 2_000_001}],
+                  "selection": {"n_questions": {"freeciv": {"binary": 10, "numeric": 2}}, "exclude": {"q_le": 0.0, "q_ge": 1.0}, "conditional": {"natural": 0, "interventional": 0}}}
 
 
 @pytest.mark.parametrize("change, match", [

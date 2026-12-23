@@ -355,7 +355,6 @@ class MetricsCollector:
             "scores": {},  # NEW: track scores over time
             "territory_size": {},
             "arable_land": {},
-            "food_production": {},
             "shield_production": {},
             "trade_production": {},
             "culture": {},
@@ -421,7 +420,6 @@ class MetricsCollector:
 
                 # Aggregated city metrics
                 time_series["population"][turn][pid] = metrics.aggregate_city_metric(state, pid, 'size')
-                time_series["food_production"][turn][pid] = metrics.aggregate_city_metric(state, pid, 'prod_food')
                 time_series["shield_production"][turn][pid] = metrics.aggregate_city_metric(state, pid, 'prod_shield')
                 time_series["trade_production"][turn][pid] = metrics.aggregate_city_metric(state, pid, 'prod_trade')
 
@@ -459,12 +457,11 @@ class MetricsCollector:
             if savegame_data is None:
                 self.truth_source["turns_without_savegame"].append(turn)
             if savegame_data:
-                # Override production data
+                # Override production data: shield surplus from the city tables, trade from [scoreN] bnp
                 if 'production' in savegame_data:
                     for player_id, prod in savegame_data['production'].items():
                         if player_id in player_ids:
                             time_series["trade_production"][turn][player_id] = prod['trade']
-                            time_series["food_production"][turn][player_id] = prod['food']
                             time_series["shield_production"][turn][player_id] = prod['shields']
 
                 # Override science data (but NOT techs_known - we use events for that)

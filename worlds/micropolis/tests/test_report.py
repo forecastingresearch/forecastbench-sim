@@ -7,9 +7,14 @@ writes a report file.
 """
 
 import micropolis_world.module_globals as g
-from micropolis_world.report import _history_section, _snapshot_section
+from micropolis_world.report import (
+    _history_section,
+    _snapshot_section,
+    metric_label,
+    render_world_report,
+)
 
-FUNDS_LABEL = g.METRIC_LABELS[g.FUNDS_METRIC]
+FUNDS_LABEL = metric_label(g.FUNDS_METRIC)
 OTHER_METRICS = [m for m in g.METRICS if m != g.FUNDS_METRIC]
 
 
@@ -55,35 +60,46 @@ class TestSnapshotSection:
         row = make_row(48)
         text = "\n".join(_snapshot_section(row))
         for metric in OTHER_METRICS:
-            assert f"{g.METRIC_LABELS[metric]}: {row[metric]}" in text
+            assert f"{metric_label(metric)}: {row[metric]}" in text
         assert "Tax rate: 7%" in text
         assert "Difficulty: Medium" in text
 
     def test_census_shown_by_default(self):
         text = "\n".join(_snapshot_section(make_row(48)))
         assert (
-            "Ground survey — rubble tiles 53, tiles on fire 0, road tiles 127" in text
+            "Ground survey — Rubble tiles 53, Tiles on fire 0, Road tiles 127" in text
         )
+
+    def test_labels_are_sentence_case_and_roads_only_as_tiles(self):
+        text = "\n".join(_snapshot_section(make_row(48)))
+        assert "City score: " in text and "Average land value: " in text
+        assert "Infrastructure — Rail tiles 3, Police stations 3" in text
+        assert "Roads" not in text
 
     def test_report_census_false_omits_the_tile_counts(self):
         text = "\n".join(_snapshot_section(make_row(48), report_census=False))
         assert "Ground survey" not in text
-        assert "rubble" not in text
+        assert "Rubble" not in text
 
 
 class TestHistorySection:
     def test_reports_a_funds_column_when_not_censoring(self):
         lines = _history_section(LOG, turn=48, history_freq=24, censor_city_funds=False)
-        expected = ["Turn"] + [g.METRIC_LABELS[m] for m in g.METRICS]
+        expected = ["Turn"] + [metric_label(m) for m in g.METRICS]
         assert lines[2].split(",") == expected
         assert all(len(line.split(",")) == len(expected) for line in lines[3:])
 
     def test_censoring_is_the_default_and_drops_the_funds_column(self):
         lines = _history_section(LOG, turn=48, history_freq=24)
-        expected = ["Turn"] + [g.METRIC_LABELS[m] for m in OTHER_METRICS]
+        expected = ["Turn"] + [metric_label(m) for m in OTHER_METRICS]
         assert lines[2].split(",") == expected
         assert all(len(line.split(",")) == len(expected) for line in lines[3:])
         table = "\n".join(lines)
         assert FUNDS_LABEL not in table
         # The sampled turns are 0, 24 and 48, whose funds are 1000, 1024, 1048.
         assert "1024" not in table
+
+
+def test_report_starts_with_the_current_turn():
+    text = render_world_report(LOG, [], None, True, 48, 24)
+    assert text.startswith("Current turn: 48\nDisasters: enabled\n\nCURRENT STATE\n")

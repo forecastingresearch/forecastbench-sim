@@ -51,7 +51,7 @@ STATEMENT = {
     "A13": "the map held at least 50 more rubble tiles at turn {T} than at turn {S}.",
     "A14": "at least one map tile was actively burning at turn {T}.",
     "A15": "the map contained fewer road tiles at turn {T} than at turn {S}.",
-    "A16": "the city's evaluation score at turn {T} was higher than at turn {S}.",
+    "A16": "the city score at turn {T} was higher than at turn {S}.",
     "A17": "a nuclear meltdown occurred at some point between turn {S1} and turn {T}.",
     "A18": "two or more earthquakes were reported between turn {S1} and turn {T}.",
     "A19": "two or more tornadoes were sighted between turn {S1} and turn {T}.",

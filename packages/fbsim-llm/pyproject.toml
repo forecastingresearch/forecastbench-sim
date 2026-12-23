@@ -1,0 +1,27 @@
+[project]
+name = "fbsim-llm"
+version = "0.1.0"
+description = "LLM forecasters for the ForecastBench-Sim live benchmark."
+requires-python = ">=3.11"
+dependencies = [
+    "fri-utils",  # which model to call, with which options, and the call itself
+    "python-dotenv",  # --keys-file
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["fbsim_llm*"]
+
+[tool.uv.sources]
+fri-utils = { git = "https://github.com/forecastingresearch/utils", rev = "d236769e688166890a0447abfaea900df5b981a0" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["--import-mode=importlib"]

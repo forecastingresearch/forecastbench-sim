@@ -143,9 +143,18 @@ def test_templates_are_checked_against_every_template():
     assert {c["family"] for c in candidates(st, ["freeciv.wonder", "freeciv.war"])} == {"war"}
 
 
-def test_question_text_has_the_state_in_lower_case():
-    q = next(c for c in candidates(state(), "all") if c["family"] == "war")
-    assert f"(Their state is war at turn {S}.)" in q["text"]
+def test_question_texts_say_the_current_state_and_criteria_what_they_resolve_to():
+    cands = candidates(state(), "all")
+    q = next(c for c in cands if c["family"] == "war")
+    assert f"(They are at war at turn {S}.)" in q["text"]
+    never = state()
+    never["dipl"] = {pair: "Never met" for pair in never["dipl"]}
+    q = next(c for c in candidates(never, "all") if c["family"] == "war")
+    assert f"(They have never met at turn {S}.)" in q["text"]
+    q = next(c for c in cands if c["family"] == "cities")
+    assert q["criteria"].startswith(f"Resolves to the number of cities the {q['params']['civ']} civilization has ")
+    if wonder := next((c for c in cands if c["family"] == "wonder"), None):
+        assert f"complete the wonder {wonder['params']['wonder']} between" in wonder["text"]
 
 
 def make_ctx(tmp_path) -> JobContext:
@@ -263,7 +272,8 @@ def test_round_config_checks_freeciv_template_ids():
                                          "templates": templates, "interventions": [], "report": {}}},
                 "quality_filter": {"freeciv": {"max_failed_continuations_share": 0.1}},
                 "worlds": [{"simulator": "freeciv", "role": "primary", "n_players": 5, "barbarians": True,
-                            "trunk_seed": 1_234_567}]}
+                            "trunk_seed": 1_234_567}],
+                "selection": {"n_questions": {"freeciv": {"binary": 10, "numeric": 2}}, "exclude": {"q_le": 0.0, "q_ge": 1.0}, "conditional": {"natural": 0, "interventional": 0}}}
 
     parse_round_config(config(["freeciv.wonder"]), "2027-02-14")
     with pytest.raises(RoundConfigError, match=r"unknown template ids \['freeciv.nope'\]"):

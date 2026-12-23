@@ -126,14 +126,8 @@ async def prompt_model_async(
 ) -> LLMResponse:
     """Send `messages` to `model`, returning its text, finish reason and cost.
 
-    The async twin of module_globals.prompt_model, and kept in step with it:
-    same normalized model id, same sampling defaults, same LLMResponse. The
-    kwargs logic is knowingly duplicated rather than shared — factoring it out
-    would couple the two lazy-import boundaries the tests monkeypatch through.
-    The differences: a full message list instead of a single user prompt (so a
-    multi-turn caller can pass a running conversation), and retry/timeout
-    settings, which matter once calls run concurrently and a provider starts
-    returning 429s.
+    `messages` is a full list, so a multi-turn caller can pass a running
+    conversation. Sampling parameters are left at the provider's defaults.
 
     Retries happen here, not in the client: num_retries=0 and max_retries=0
     disable LiteLLM's wrapper retries and the provider SDK's, both of which
@@ -146,8 +140,7 @@ async def prompt_model_async(
     The output cap is not set here: it is a per-endpoint limit, so it belongs
     to the backend's model registry rather than to a caller.
 
-    `model` is duck-typed (.id) so importing this module never imports
-    fbsim-core.
+    `model` is anything with an `.id`.
     """
     # Imported here so tests can monkeypatch the backend's acompletion; the
     # name is resolved per call. See test_prompting.py's `calls` fixture for

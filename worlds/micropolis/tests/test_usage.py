@@ -1,19 +1,8 @@
-"""Tests for reading tokens and cost off a model reply.
-
-Fixtures are built from LiteLLM's own response types rather than hand-rolled
-stubs, so a field that LiteLLM renames or stops populating fails a test here
-instead of silently reporting None in a run. They also stand in for the
-OpenRouter backend's AttrDict, which answers the same attribute reads. The
-client is stubbed by replacing the name prompt_model binds, so nothing here
-calls a model or needs a key.
-"""
-
-import pytest
-from fbsim_core.evaluation.models import LiteLLMModel
-from litellm.types.utils import Choices, Message, ModelResponse, Usage
+"""Tests for reading tokens and cost off a model reply, in the shape the OpenRouter client returns."""
 
 import micropolis_world.module_globals as g
 from micropolis_world import llm_backend
+from micropolis_world.openrouter_completion import AttrDict
 from micropolis_world.usage import CallUsage, cost_from_response, usage_from_response
 
 
@@ -21,56 +10,35 @@ def make_response(
     model: str = "gpt-4o",
     content: str | None = "hello",
     finish_reason: str = "stop",
-    usage: Usage | None = None,
-) -> ModelResponse:
-    """A LiteLLM response of the shape completion() returns."""
-    return ModelResponse(
+    usage: dict | None = None,
+) -> AttrDict:
+    """A chat completion as completion() returns it."""
+    return AttrDict(
         id="chatcmpl-test",
         choices=[
-            Choices(
-                finish_reason=finish_reason,
-                index=0,
-                message=Message(content=content, role="assistant"),
-            )
+            {
+                "finish_reason": finish_reason,
+                "index": 0,
+                "message": {"content": content, "role": "assistant"},
+            }
         ],
         created=1700000000,
         model=model,
         object="chat.completion",
-        usage=usage or Usage(prompt_tokens=100, completion_tokens=50),
+        usage=usage or {"prompt_tokens": 100, "completion_tokens": 50},
     )
-
-
-@pytest.fixture
-def calls(monkeypatch):
-    """Stub the backend's completion, recording the kwargs prompt_model sends.
-
-    Patching the attribute on llm_backend works only because prompt_model does
-    its `from .llm_backend import completion` inside the function body, so the
-    name is resolved per call. Hoisting that import to module level would rebind
-    it once at import time and these tests would start making real API calls —
-    which is exactly what happens to fbsim-core's models.py, and why it isn't
-    stubbed here.
-    """
-    recorded = []
-
-    def fake_completion(**kwargs):
-        recorded.append(kwargs)
-        return make_response()
-
-    monkeypatch.setattr(llm_backend, "completion", fake_completion)
-    return recorded
 
 
 # --- reading a response -----------------------------------------------------
 
 
 def test_reads_every_reported_field():
-    usage = Usage(
-        prompt_tokens=100,
-        completion_tokens=50,
-        completion_tokens_details={"reasoning_tokens": 40},
-        prompt_tokens_details={"cached_tokens": 20},
-    )
+    usage = {
+        "prompt_tokens": 100,
+        "completion_tokens": 50,
+        "completion_tokens_details": {"reasoning_tokens": 40},
+        "prompt_tokens_details": {"cached_tokens": 20},
+    }
     got = usage_from_response(make_response(usage=usage), "openai/gpt-4o", 123.5)
 
     assert got.model_id == "openai/gpt-4o"
@@ -83,13 +51,7 @@ def test_reads_every_reported_field():
 
 
 def test_missing_details_are_none_not_an_error():
-    """The regression test for LiteLLM's deleted-when-unset detail fields.
-
-    Usage(prompt_tokens=..., completion_tokens=...) leaves both detail wrappers
-    None, and the wrappers themselves `del` their unset optional attributes, so
-    plain attribute access raises AttributeError. This fails loudly if the
-    getattr-based reads are ever replaced with direct access.
-    """
+    """A response without the detail fields raises AttributeError on plain attribute access."""
     got = usage_from_response(make_response(), "openai/gpt-4o")
 
     assert got.reasoning_tokens is None
@@ -99,12 +61,12 @@ def test_missing_details_are_none_not_an_error():
 
 
 def test_total_falls_back_to_the_sum():
-    """LiteLLM leaves total_tokens at 0 unless the provider sends it."""
+    """A response may leave total_tokens out."""
     assert usage_from_response(make_response(), "openai/gpt-4o").total_tokens == 150
 
 
 def test_total_prefers_what_the_provider_reported():
-    usage = Usage(prompt_tokens=100, completion_tokens=50, total_tokens=175)
+    usage = {"prompt_tokens": 100, "completion_tokens": 50, "total_tokens": 175}
     got = usage_from_response(make_response(usage=usage), "openai/gpt-4o")
     assert got.total_tokens == 175
 
@@ -113,10 +75,7 @@ def test_total_prefers_what_the_provider_reported():
 
 
 def test_billed_cost_on_the_response_is_what_is_reported():
-    """The OpenRouter path: the amount actually charged, carried on the reply.
-
-    Also LiteLLM's proxy and batch paths, which populate the same field.
-    """
+    """The OpenRouter path: the amount actually charged, carried on the reply."""
     response = make_response()
     response._hidden_params = {"response_cost": 0.0123}
     assert cost_from_response(response, "openai/gpt-4o") == 0.0123
@@ -134,8 +93,7 @@ def test_unpriced_response_is_none_and_never_raises():
     """A reply the backend can't price reports None, and does not raise.
 
     None rather than 0.0 so an unknown price is never mistaken for a free call.
-    Both backends raise here — LiteLLM for a model absent from its price map,
-    OpenRouter for a response with no cost field — and both must come back None.
+    The client raises for a response with no cost field.
     """
     response = make_response(model="definitely-not-a-real-model")
     assert cost_from_response(response, "openai/definitely-not-a-real-model") is None
@@ -166,7 +124,7 @@ def test_records_the_serving_provider_from_hidden_params():
 
 
 def test_provider_is_none_when_the_backend_does_not_report_one():
-    """LiteLLM never does, and OpenRouter can send "" — both mean unknown."""
+    """Absent and "" both mean unknown."""
     assert usage_from_response(make_response(), "openai/gpt-4o").provider is None
     blank = make_response()
     blank._hidden_params = {"provider": ""}
@@ -239,57 +197,6 @@ def test_tokens_reports_cache_activity_when_there_was_any():
         cache_write_tokens=120,
     ).tokens()
     assert got == "5 in, 2 out, 4000 cached, 120 cache write"
-
-
-# --- prompt_model ------------------------------------------------------------
-
-
-def test_prompt_model_returns_text_finish_reason_and_usage(calls):
-    got = g.prompt_model(LiteLLMModel("openai/gpt-4o"), "hi")
-
-    assert got.text == "hello"
-    assert got.finish_reason == "stop"
-    assert got.usage.model_id == "openai/gpt-4o"
-    assert got.usage.input_tokens == 100
-    assert got.usage.output_tokens == 50
-    assert got.usage.latency_ms is not None
-
-
-def test_prompt_model_sends_the_slug_verbatim(calls):
-    """The backend maps slug -> model id itself, so it must see the suffix."""
-    g.prompt_model(LiteLLMModel("google/gemini-2.5-flash"), "hi")
-    g.prompt_model(LiteLLMModel("openai/o3:lowef"), "hi")
-    assert [c["model"] for c in calls] == ["google/gemini-2.5-flash", "openai/o3:lowef"]
-
-
-def test_prompt_model_sends_no_sampling_params_or_token_cap(calls):
-    """Every model runs on its provider defaults; the cap is the backend's."""
-    g.prompt_model(LiteLLMModel("openai/gpt-4o"), "hi")
-    g.prompt_model(LiteLLMModel("openai/gpt-5"), "hi")
-
-    for call in calls:
-        assert "temperature" not in call
-        # The output cap belongs to model_specs.json5, not to a caller.
-        assert "max_tokens" not in call
-
-
-def test_prompt_model_reports_usage_for_an_empty_reply(monkeypatch):
-    """A reasoning model that thinks past its budget writes nothing but bills."""
-
-    def fake_completion(**kwargs):
-        return make_response(
-            content=None,
-            finish_reason="length",
-            usage=Usage(prompt_tokens=100, completion_tokens=4000),
-        )
-
-    monkeypatch.setattr(llm_backend, "completion", fake_completion)
-    got = g.prompt_model(LiteLLMModel("openai/gpt-4o"), "hi")
-
-    assert got.text is None
-    assert got.finish_reason == "length"
-    # The billed tokens are recorded even though nothing was written.
-    assert got.usage.output_tokens == 4000
 
 
 # --- the response's own metadata --------------------------------------------

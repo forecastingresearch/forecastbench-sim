@@ -35,18 +35,18 @@ GOLDEN = {
         "aux/continuation_series.jsonl.gz": "4e5ccbc24c136cfae7437f0a83a205b56912a53e2dbacb7dd54c110d90a81077",
         "aux/trunk_events.jsonl.gz": "6faf58f643404856bb7446df948b422cb96ef148b1c433e882a1fb36a0aff439",
         "aux/trunk_log.jsonl.gz": "5b316692321ac094d25e9efe76e3e803254e9213724841eaa8fbd5ebbbe78b71",
-        "questions.jsonl": "6124f5519cc74176f0754e6c37c44068b5d4684d6bebf9c26ad3d07f5268726b",
+        "questions.jsonl": "b3c0e8dbed5fe2367f38743bad59be04b299989822162a237a126b07c2a4b366",
         "resolutions.jsonl": "97ed2c6cfb1353aaa411fa801c7e50cf68e18ef1f1c1cb804a7c1da597f6dfab",
-        "world_report.json": "fb1bced9271e3ca81a805af18e4296e030e1e98b8eecebbe40d18652f7692cf8",
+        "world_report.json": "fe509df91fc47d370b77d9cf9e1137ea8fc619ea58dfb6f36f7c207c3515b3c8",
     },
     "freeciv": {
         "arms.jsonl": "589d07c90844174d997cba49989d6fcff8ddcdb40aea08bd194d62ceb0367a97",
         "aux/continuations/0000.jsonl.gz": "05e9d7cc6fb34bc33af828ee2e9419cea541cd1d4495cedc7744461eba9ab765",
         "aux/snapshot.json": "86f18c28deb2c3a62a640c76dd3e7493251d2fda957c7218c35a370858eea167",
         "aux/trunk_sgtables.json.gz": "444f95c62d4008d6424d04b7711f4b24616ab8d6012bab84dad6730ebe6646cd",
-        "questions.jsonl": "b62da1d026103b5880f53c690a0c2e89f6a0a891cec57e04ce3e32683488116e",
+        "questions.jsonl": "b3b5e5376b8fbe45167426452e976366c8e1c2ac5d3718c29aec328eb04bd822",
         "resolutions.jsonl": "068032f1009b10034c5755c255d544982b996bffa9f31868584da7a60f0ccec3",
-        "world_report.json": "84c3c4e4971684a431b2aaec42c97af96252e755216b459256a017550b5a8e60",
+        "world_report.json": "1b52e45c6cb5347617e696b2aaf17e31a731f8886a8d82a29b29800d73c4b47f",
     },
 }
 

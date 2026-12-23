@@ -9,7 +9,19 @@ def snapshot_report(d, txt, sg, ruleset, NP, fork, src, out, label):
 
     txt: the snapshot savegame's text; sg: its game's savegame tables (or None); src: the recording folder (turn
     states); out: where the data json and report go; label: file stem and log prefix."""
-    src, out = Path(src), Path(out)
+    patch_snapshot_data(d, txt, sg, ruleset, NP, fork, label)
+    return render_snapshot_report(d, fork, src, out, label)
+
+
+def known_techs(sg, turn, NP):
+    """{player id: sorted names of the technologies it knows at turn} from the savegame tables (main players)."""
+    tb, tv = sg['tables'][str(turn)], sg['static']['technology_vector']
+    return {str(p): sorted(tv[int(i)] for i in tb['techs'].get(str(p), []) if str(i).isdigit() and 0 < int(i) < len(tv))
+            for p in range(NP)}
+
+
+def patch_snapshot_data(d, txt, sg, ruleset, NP, fork, label):
+    """snapshot_report's changes to d, in place: map size, borders, barbarians, exact events, nothing past fork."""
     xs = re.search(r'^"xsize",(\d+)', txt, re.M); ys = re.search(r'^"ysize",(\d+)', txt, re.M)
     if xs and ys: d.setdefault('metadata', {})['map_size'] = [int(xs.group(1)), int(ys.group(1))]
     # ---- borders from the tile-ownership grid (exact): do two civs' territories touch, and if not, how far apart
@@ -43,6 +55,7 @@ def snapshot_report(d, txt, sg, ruleset, NP, fork, src, out, label):
     d['metadata']['barbarians_setting'] = barb.group(1) if barb else None
     # exact events for turns <= fork from the savegame tables (the serializer ledger is the observer's view)
     if sg is not None:
+        d['metadata']['known_techs'] = known_techs(sg, fork, NP)
         tv = (sg.get('static') or {}).get('technology_vector') or []
         wonders = {v['name'] for v in ruleset['improvements'].values() if v.get('genus') == 0}
         names = {int(c): (v.get('name') if isinstance(v, dict) else str(v)) for c, v in (d.get('civilizations') or {}).items()}
@@ -101,6 +114,11 @@ def snapshot_report(d, txt, sg, ruleset, NP, fork, src, out, label):
     md = d.setdefault('metadata', {})
     if isinstance(md.get('turns_analyzed'), list): md['turns_analyzed'] = [t for t in md['turns_analyzed'] if not isinstance(t, int) or t <= fork]
     if isinstance(md.get('turn'), int): md['turn'] = min(md['turn'], fork)
+
+
+def render_snapshot_report(d, fork, src, out, label):
+    """The report of data d as patched by patch_snapshot_data; returns the report path and text."""
+    src, out = Path(src), Path(out)
     out.mkdir(parents=True, exist_ok=True)
     js = out / f'{label}_data.json'; json.dump(d, open(js, 'w'))
     p, _ = generate_txt_report(js, src, out, fork, 5, 0)

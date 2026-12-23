@@ -11,6 +11,6 @@
 | Paper repaired continuous Starsim and nine-cell aggregation; cached FreeCiv/Micropolis tables and figures | Separate private paper home, retained executable routes | Versioned private frozen inputs; not bundled here |
 | Exploratory/legacy plotting, raw-cache gathering, historical comparison and production orchestration | Preserved original private sources; not implemented as maintained new commands | Source exists; implementation gaps are not missing-evidence claims |
 
-New CI runs installed core and benchmark fixture tests only. It does not validate every retained live workflow. Existing public scripts keep their names, paths and behavior. In particular, pandemic scale_eval --dry-run can still simulate and --eval can call models on cache misses; neither is an offline test command.
+New CI runs installed core and benchmark fixture tests only. It does not validate every retained live workflow. Existing public scripts keep their names, paths and behavior.
 
 Paper baseline remains f214afe3. Historical Starsim truth is distinct from repaired continuous truth; binary results remain appendix-only. Jaeho's aligned delivery has been validated but shared tags remain private. Fabio's delivered raw texts/quantiles exist privately; complete raw-to-selected-paper linkage, a producer dirty patch and aligned binary replay vectors are not established by this migration. Full exact reproduction is not claimed for public fixtures. No private supplement is exported.

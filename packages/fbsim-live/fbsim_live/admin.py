@@ -1,4 +1,5 @@
-"""Commands that manage the cloud setup rather than run a job: deploy, cleanup-images, clear-buckets."""
+"""Commands that manage the cloud setup rather than run a job: deploy, cleanup-images, clear-buckets, upload-cities,
+setup-alerts."""
 
 import json
 import shlex
@@ -11,9 +12,11 @@ from pathlib import Path
 
 from fbsim_core.local import REPO_ROOT
 
+from fbsim_live import szone_cities
 from fbsim_live.context import FINAL_FAILURE_MARKER, check_prod_code, code_version
 from fbsim_live.envs import ENVS_JSON_VAR, Env, EnvError, env_section
 from fbsim_live.registry import Job
+from fbsim_live.storage import open_bucket
 
 PROD_TAG_PREFIX = "prod-"
 CLEARABLE_ENVS = ("local", "dev")
@@ -29,7 +32,11 @@ class Image:
 
 IMAGES = {
     "base": Image("packages/fbsim-live/docker/base.Dockerfile",
-                  ("pyproject.toml", "uv.lock", "packages/fbsim-core", "packages/fbsim-live")),
+                  ("pyproject.toml", "uv.lock", "packages/fbsim-core", "packages/fbsim-benchmark",
+                   "packages/fbsim-live")),
+    "llm": Image("packages/fbsim-live/docker/llm.Dockerfile",
+                 ("pyproject.toml", "uv.lock", "packages/fbsim-core", "packages/fbsim-benchmark",
+                  "packages/fbsim-live", "packages/fbsim-llm")),
     "micropolis": Image("packages/fbsim-live/docker/micropolis.Dockerfile",
                         ("pyproject.toml", "uv.lock", "packages/fbsim-core", "packages/fbsim-benchmark",
                          "packages/fbsim-live", "worlds/micropolis"),
@@ -301,6 +308,27 @@ def soft_delete_note(bucket) -> str:
     if not seconds:
         return "WARNING: soft delete is off, deleted objects cannot be restored"
     return f"deleted objects stay restorable for {seconds / 86400:g} days (soft delete)"
+
+
+# ---------- upload-cities ----------
+
+
+def upload_cities(env: Env, local_root: str | Path, city_dir: str, dry_run: bool, yes: bool,
+                  yes_prod: bool = False) -> None:
+    """Put the listed SZONE city files in the private bucket; files already there are left alone."""
+    files = szone_cities.read_city_dir(city_dir)
+    storage = open_bucket(env, "private", local_root)
+    todo = szone_cities.to_upload(storage, files)
+    print(f"{storage.root}/cities/szone: {len(files) - len(todo)} of {len(files)} city files already there,"
+          f" {len(todo)} to upload")
+    if dry_run or not todo:
+        return
+    prod = env.name == "prod"
+    if not env.is_local:
+        confirm(f"Upload {len(todo)} files to {'PROD' if prod else env.name}?", "prod" if prod else "upload",
+                yes_prod if prod else yes, "--yes-prod" if prod else "--yes")
+    szone_cities.upload(storage, files, todo)
+    print(f"uploaded {len(todo)} city files")
 
 
 # ---------- setup-alerts ----------

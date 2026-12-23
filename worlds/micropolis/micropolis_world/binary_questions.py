@@ -258,7 +258,7 @@ QUESTIONS = [
     ),
     Question(
         "A16",
-        "Will the city's evaluation score at turn {HORIZON} be higher than it is now?",
+        "Will the city score at turn {HORIZON} be higher than it is now?",
         lambda w: w.at(w.h)["cityScore"] > w.at(w.now)["cityScore"],
     ),
     Question(

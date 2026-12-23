@@ -23,6 +23,7 @@ from fbsim_live.jobs.list_worlds import (
 )
 from fbsim_live.registry import job
 from fbsim_live.storage import ANY
+from fbsim_live.szone_cities import engine_city
 from fbsim_live.worlds import (
     MICROPOLIS_REPORT_DEFAULTS,
     MIN_TRUNK_SEED,
@@ -33,7 +34,7 @@ JOB = "gen-micropolis"
 SOURCE = "micropolis"
 DEFINITION_VERSION = 1
 TEMPLATE_VERSION = 1
-RENDERER_VERSION = 1
+RENDERER_VERSION = 3  # 2: no City line; 3: "Current turn" first, sentence-case labels, no roadTotal
 QUANTILE_LEVELS = (0.1, 0.25, 0.5, 0.75, 0.9)
 SEED_DERIVATION = ("seed i of an arm: the first 4 bytes of the 32-byte digest"
                    " HMAC-SHA256(K, canonical_json([world_key, arm, i, attempt])), read as a big-endian unsigned"
@@ -41,9 +42,36 @@ SEED_DERIVATION = ("seed i of an arm: the first 4 bytes of the 32-byte digest"
                    " definition (world_params.json \"key\": simulator, trunk fields including the trunk seed,"
                    " snapshot turn); canonical_json is the one entity ids use; attempt is 0, or the first one giving"
                    " a seed not already used in the arm")
-# Binary templates about the state at turn T (compared with now where the question says so), not events in S+1..T.
-STATE_TEMPLATES = frozenset({"A7", "A8", "A10", "A12", "A13", "A14", "A15", "A16", "A25"})
-CHECKPOINT_TEMPLATES = frozenset({"A9", "A24"})  # read at the yearly checkpoints in S+1..T
+# Binary criteria. Event templates: (message, minimum count) in turns S+1..T. State templates: the condition on
+# the state at the end of turn T, compared with turn S where it says so. {S}, {S1} (S + 1), {T}, {CP} (the yearly
+# checkpoints in S+1..T) and {CP0} (those in 1..S) are filled in by resolution_criteria.
+EVENT_CRITERIA = {"A1": ("EARTHQUAKE", 1), "A2": ("TORNADO", 1), "A3": ("FLOOD", 1), "A4": ("MONSTER", 1),
+                  "A5": ("PLANE_CRASH", 1), "A6": ("SHIPWRECK", 1), "A11": ("BLACKOUTS", 1), "A17": ("MELTDOWN", 1),
+                  "A18": ("EARTHQUAKE", 2), "A19": ("TORNADO", 2), "A20": ("FIRE", 1), "A21": ("TRAIN_CRASH", 1),
+                  "A22": ("FLOOD", 2), "A23": ("MONSTER", 2)}
+CLASS_ORDER = "Village, Town, City, Capital, Metropolis, Megalopolis"
+STATE_CRITERIA = {
+    "A7": "the city's population at the end of turn {T} is lower than at turn {S} (the current turn)",
+    "A8": "the city's population at the end of turn {T} is less than half of its population at turn {S} (the current"
+          " turn)",
+    "A9": "the city's population is 0 at one or more yearly checkpoints (turns that are multiples of 48) from turn"
+          " {S1} to {T}, inclusive ({CP})",
+    "A10": "the city's classification at the end of turn {T} is lower than at turn {S} (the current turn), in the"
+           f" order {CLASS_ORDER}",
+    "A12": "the city's average pollution at the end of turn {T} is greater than 60",
+    "A13": "the number of rubble tiles on the map (the ground survey's count) at the end of turn {T} is at least 50"
+           " more than at turn {S} (the current turn)",
+    "A14": "at least one map tile is on fire (the ground survey's count of tiles on fire is above 0) at the end of"
+           " turn {T}",
+    "A15": "the number of road tiles on the map (the ground survey's count) at the end of turn {T} is lower than at"
+           " turn {S} (the current turn)",
+    "A16": "the city score at the end of turn {T} is higher than at turn {S} (the current turn)",
+    "A24": "the city's highest population at the yearly checkpoints (turns that are multiples of 48) from turn {S1}"
+           " to {T}, inclusive ({CP}), is higher than its population at every earlier yearly checkpoint after turn 0"
+           " ({CP0})",
+    "A25": "the city's classification at the end of turn {T} is higher than at turn {S} (the current turn), in the"
+           f" order {CLASS_ORDER}",
+}
 OUTPUTS = ("arms.jsonl", "world_report.json", "questions.jsonl", "resolutions.jsonl",
            "aux/trunk_log.jsonl.gz", "aux/trunk_events.jsonl.gz", "aux/continuation_series.jsonl.gz")
 
@@ -141,19 +169,28 @@ def question_text(t: dict, resolution_turn: int) -> str:
             else t["text"].format(resolution_turn=resolution_turn))
 
 
+def _turns(turns: Sequence[int]) -> str:
+    ts = [str(t) for t in turns]
+    return ("turn " if len(ts) == 1 else "turns ") + (ts[0] if len(ts) == 1 else ", ".join(ts[:-1]) + " and " + ts[-1])
+
+
 def resolution_criteria(t: dict, snapshot_turn: int, resolution_turn: int) -> str:
-    if t["type"] == "binary" and t["qid"] in STATE_TEMPLATES:
-        return (f"Resolves Yes if this holds for the city's state at the end of turn {resolution_turn}, as recorded"
-                f" by the Micropolis engine, compared where the question says so with its state at turn"
-                f" {snapshot_turn} (the current turn); otherwise No.")
-    if t["type"] == "binary" and t["qid"] in CHECKPOINT_TEMPLATES:
-        return (f"Resolves Yes if this holds at a yearly checkpoint (a turn that is a multiple of 48) from turn"
-                f" {snapshot_turn + 1} to {resolution_turn}, inclusive, as recorded by the Micropolis engine;"
-                " otherwise No.")
-    if t["type"] == "binary":
-        return (f"Resolves Yes if this happens in the simulation's turns {snapshot_turn + 1} to {resolution_turn}, "
-                "inclusive, as recorded by the Micropolis engine; otherwise No.")
-    return f"Resolves to the value the Micropolis engine reports at the end of turn {resolution_turn}."
+    """The criteria text, stating its own condition: see EVENT_CRITERIA and STATE_CRITERIA."""
+    from micropolis_world import binary_questions as bq
+    from micropolis_world.module_globals import METRIC_LABELS
+
+    S, T = snapshot_turn, resolution_turn
+    if t["type"] == "numeric":
+        return (f"Resolves to the {METRIC_LABELS[t['metric']]} at the end of turn {T}, as recorded by the"
+                " Micropolis engine.")
+    if t["qid"] in EVENT_CRITERIA:
+        msg, n = EVENT_CRITERIA[t["qid"]]
+        times = "at least once" if n == 1 else "at least twice"
+        return (f"Resolves Yes if the Micropolis engine reports \"{getattr(bq, 'MSG_' + msg).text}\" {times} in"
+                f" turns {S + 1} to {T}, inclusive; otherwise No.")
+    cond = STATE_CRITERIA[t["qid"]].format(S=S, S1=S + 1, T=T, CP=_turns(bq.yearly_checkpoints(S, T)),
+                                           CP0=_turns(bq.yearly_checkpoints(0, S)))
+    return f"Resolves Yes if {cond}, as recorded by the Micropolis engine; otherwise No."
 
 
 def summary(values: list[float]) -> dict:
@@ -178,11 +215,12 @@ def build_world(ctx: JobContext, params: dict, workers: int, quality: dict) -> t
     arm_id = entity_id("a_", {"kind": "arm", "version": DEFINITION_VERSION, "world_id": wid, "intervention": None},
                        ctx.key)
     seeds = continuation_seeds(ctx.key, key, "base", n)
-    run = run_world(key["city"], key["trunk_seed"], key["disasters"], key["game_level"], S, horizons, seeds,
-                    numeric_metrics, workers=workers)
+    with engine_city(ctx, key["city"]) as city:
+        run = run_world(city, key["trunk_seed"], key["disasters"], key["game_level"], S, horizons, seeds,
+                        numeric_metrics, workers=workers)
 
     text = render_world_report(
-        run.trunk_log, run.trunk_events, key["city"], key["disasters"], S, report["history_freq"],
+        run.trunk_log, run.trunk_events, None, key["disasters"], S, report["history_freq"],
         history_length=report["history_length"], report_effectiveness=report["effectiveness"],
         censor_city_funds=report["censor_funds"], report_census=report["census"])
     if leaked := seeds_in_text(text, [key["trunk_seed"], *seeds]):

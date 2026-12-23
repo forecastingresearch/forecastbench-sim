@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 from typing import Any, ClassVar
 
+from fbsim_live.szone_cities import szone_cities
+
 DEFINITION_VERSION = 1
 
 # Mirrors BUILTIN_CITIES in worlds/micropolis/MicropolisCore/apps/micropolis/cli/run_sim.js.
@@ -23,7 +25,8 @@ FREECIV_MIN_SNAPSHOT = 50  # the serializer behind the report needs 50 turns
 FREECIV_TEMPLATES = ("score", "cities", "techs", "gold", "alive", "cities_at_least", "cities_fewer", "techs_at_least",
                      "score_at_least", "knows_tech", "government", "war", "alliance", "wonder")
 MIN_TRUNK_SEED = 10**6  # small seeds are guessable and look like ordinary numbers in reports
-# gen-micropolis's templates: binary questions A1-A25 and the numeric metrics (totalFunds only without censor_funds).
+# gen-micropolis's templates: binary questions A1-A25 and the numeric metrics (totalFunds only without censor_funds;
+# check_settings refuses it for now, as it has no scale).
 MICROPOLIS_BINARY_TEMPLATES = tuple(f"A{i}" for i in range(1, 26))
 MICROPOLIS_NUMERIC_TEMPLATES = ("cityPop", "totalFunds", "trafficAverage", "pollutionAverage", "crimeAverage",
                                 "landValueAverage")
@@ -44,14 +47,14 @@ class MicropolisWorld:
     trunk_fields: ClassVar[tuple[str, ...]] = ("city", "disasters", "game_level", "trunk_seed")
     min_horizon: ClassVar[int] = 48  # one year: yearly questions need a checkpoint in every window
 
-    city: str
+    city: str  # a built-in city, or "szone/<name>" (szone_cities.json)
     disasters: bool
     game_level: int
     trunk_seed: int
     snapshot_turn: int
 
     def __post_init__(self) -> None:
-        if self.city not in MICROPOLIS_CITIES:
+        if not isinstance(self.city, str) or self.city not in MICROPOLIS_CITIES | szone_cities().keys():
             raise ValueError(f"unknown Micropolis city {self.city!r}")
         if not isinstance(self.disasters, bool):
             raise ValueError(f"disasters must be true or false, got {self.disasters!r}")
@@ -92,6 +95,10 @@ class MicropolisWorld:
             if unknown := sorted(set(settings["templates"]) - known):
                 note = " (totalFunds is not asked with report.censor_funds)" if "micropolis.totalFunds" in unknown else ""
                 raise ValueError(f"templates: unknown template ids {unknown}{note}")
+        asks_funds = settings["templates"] == "all" or "micropolis.totalFunds" in settings["templates"]
+        if asks_funds and not r["censor_funds"]:
+            raise ValueError("report.censor_funds false asks totalFunds, which has no scale to score it with"
+                             " (scales.py): list the templates without it")
 
 
 @dataclass(frozen=True)
@@ -135,3 +142,33 @@ class FreecivWorld:
 
 WORLD_MODELS = {m.simulator: m for m in (MicropolisWorld, FreecivWorld)}
 KEY_FIELDS = {sim: (*m.trunk_fields, "snapshot_turn") for sim, m in WORLD_MODELS.items()}
+
+# The question set's "sources" block: what forecasters read about each simulator.
+SOURCES = {
+    "micropolis": {
+        "source_intro": (
+            "Micropolis is the open-source release of the SimCity Classic city simulator. Each world is one city run"
+            " by the simulator's engine. From the current turn on the city develops on its own: nobody builds,"
+            " demolishes or changes settings, and disasters happen at random if the report says they are enabled."
+            " Transport, police and fire funding is fixed at 100% throughout, independent of the treasury:"
+            " infrastructure never decays and service effectiveness never falls."
+            " A turn is one step of the engine's clock, and 48 turns make one game year. The world report describes"
+            " the city at the end of the current turn and its history up to it. Each question asks about the city"
+            " at or before its resolution turn. City classifications, in increasing order: Village (under 2,000 people), Town"
+            " (2,000–10,000), City (10,000–50,000), Capital (50,000–100,000), Metropolis (100,000–500,000) and"
+            " Megalopolis (over 500,000)."),
+        "time_unit": "turn",
+        "turns_per_year": 48,
+    },
+    "freeciv": {
+        "source_intro": (
+            "FreeCiv is an open-source turn-based strategy game in the style of Civilization. Each world is one game"
+            " on the classic ruleset and a default random map, in which every civilization is played by the game's"
+            " own AI at the hard level. The world report describes the game at the start of the current turn and its"
+            " history up to it. A turn is one game turn. Each question asks about the game at or before its resolution turn."
+            " In FreeCiv, civilizations that make first contact start at war. A cease-fire lasts 16 turns and then"
+            " reverts to war unless the two sides agree to peace first; agreeing to peace starts an armistice, which"
+            " becomes peace on its own after 16 turns."),
+        "time_unit": "turn",
+    },
+}

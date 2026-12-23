@@ -48,23 +48,34 @@ def test_round_config_knows_every_template():
         ids = [t["template_id"].removeprefix("micropolis.") for t in gm.candidate_templates("all", censor)]
         assert sorted(ids) == sorted(t for t in worlds.MICROPOLIS_BINARY_TEMPLATES + worlds.MICROPOLIS_NUMERIC_TEMPLATES
                                      if not (censor and t == "totalFunds"))
-    gm.check_settings({"templates": [f"micropolis.{t}" for t in ids], "interventions": [],
+    gm.check_settings({"templates": [f"micropolis.{t}" for t in ids if t != "totalFunds"], "interventions": [],
                        "report": {"censor_funds": False}})
 
 
-def test_binary_criteria_name_the_window_or_the_turn():
+def test_binary_criteria_state_their_own_condition():
     from micropolis_world.binary_questions import QUESTIONS
 
     text = {q.qid: q.text for q in QUESTIONS}
-    assert gm.STATE_TEMPLATES | gm.CHECKPOINT_TEMPLATES <= set(text)
+    assert set(gm.EVENT_CRITERIA) | set(gm.STATE_CRITERIA) == set(text)
+    assert not set(gm.EVENT_CRITERIA) & set(gm.STATE_CRITERIA)
     for qid, q in text.items():
         c = gm.resolution_criteria({"type": "binary", "qid": qid}, 1200, 1344)
-        if qid in gm.STATE_TEMPLATES:
-            assert "at turn {HORIZON}" in q and "end of turn 1344" in c and "turn 1200" in c
-        elif qid in gm.CHECKPOINT_TEMPLATES:
-            assert "yearly checkpoint" in q and "yearly checkpoint" in c
+        assert "this" not in c.split() and c.endswith("otherwise No.") and "{" not in c
+        if qid in gm.EVENT_CRITERIA:
+            assert "between the current turn and turn {HORIZON}" in q and "in turns 1201 to 1344, inclusive" in c
+        elif "yearly checkpoint" in q:
+            assert "(turns 1248, 1296 and 1344)" in c
         else:
-            assert "between the current turn and turn {HORIZON}" in q and "turns 1201 to 1344" in c
+            assert "at turn {HORIZON}" in q and "end of turn 1344" in c
+    a24 = gm.resolution_criteria({"type": "binary", "qid": "A24"}, 96, 192)
+    assert "(turns 144 and 192)" in a24 and "after turn 0 (turns 48 and 96)" in a24
+    assert '"Major earthquake reported!" at least twice' in gm.resolution_criteria(
+        {"type": "binary", "qid": "A18"}, 96, 192)
+
+
+def test_numeric_criteria_name_the_metric():
+    c = gm.resolution_criteria({"type": "numeric", "metric": "trafficAverage"}, 96, 192)
+    assert c == "Resolves to the average traffic at the end of turn 192, as recorded by the Micropolis engine."
 
 
 def test_candidate_templates():
@@ -97,6 +108,24 @@ def _fake_run(seeds, failed):
     run.series = [None if i in failed else {} for i in range(len(seeds))]
     run.failed = {i: "ValueError: boom" for i in failed}
     return run
+
+
+def test_the_world_report_does_not_name_the_city(monkeypatch):
+    import micropolis_world.live
+    import micropolis_world.report
+    from fbsim_live.context import JobContext
+
+    calls = []
+    monkeypatch.setattr(micropolis_world.live, "run_world", lambda *a, **k: _fake_run(a[6], set()))
+    monkeypatch.setattr(micropolis_world.report, "render_world_report", lambda *a, **k: calls.append(a) or "report")
+    ctx = JobContext.__new__(JobContext)
+    object.__setattr__(ctx, "key", K)
+    params = {"world_id": "w_x", "snapshot_turn": 100,
+              "key": {"city": "kobe", "disasters": True, "game_level": 0, "trunk_seed": 5},
+              "settings": {"horizons": [10, 20], "n_continuations": 4, "templates": ["micropolis.A1"],
+                           "interventions": [], "report": {}}}
+    gm.build_world(ctx, params, 1, {"max_failed_continuations_share": 0.3})
+    assert calls[0][2] is None  # city_name: the renderer leaves out the City line
 
 
 @pytest.mark.parametrize(("failed", "status"), [(set(), "done"), ({1}, "done"), ({1, 2}, "rejected"),

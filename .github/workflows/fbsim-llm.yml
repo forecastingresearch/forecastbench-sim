@@ -1,0 +1,19 @@
+name: fbsim-llm tests
+on:
+  pull_request:
+    paths: ["packages/fbsim-llm/**", "uv.lock", ".github/workflows/fbsim-llm.yml"]
+  push:
+    branches: [main]
+    paths: ["packages/fbsim-llm/**", "uv.lock", ".github/workflows/fbsim-llm.yml"]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv run --locked --python ${{ matrix.python }} --package fbsim-llm --extra dev pytest -q packages/fbsim-llm

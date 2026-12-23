@@ -16,6 +16,7 @@ Adding a third is the [Adding a world](#adding-a-world) flow below.
 packages/fbsim-core/      # schema, resolver, registry, generator machinery,
                           # metrics, eval (models/sampling/difficulty)
 packages/fbsim-live/      # live benchmark jobs: the `fbs` CLI (see its README)
+packages/fbsim-llm/       # LLM forecasters: prompts, model calls, answer parsing (see its README)
 worlds/freeciv/           # FreeCiv strategy-game world (CivRealm engine + benchmark)
 worlds/pandemic/          # Starsim SIR epidemic world (conditional vaccine forecasting)
 ```
@@ -67,9 +68,8 @@ A world provides these to `fbsim-core` (see `worlds/pandemic/` for a compact exa
    (`worlds/pandemic/pandemic_world/templates.py`)
 3. **Report renderer** — a function producing the model-facing world-state text
    for a snapshot. (`pandemic_world/report.py`)
-4. **Eval driver / adapter** — turn questions + report into prompts, query models
-   (`fbsim_core.evaluation.models`), score with `fbsim_core.metrics`.
-   (`pandemic_world/scale_eval.py`)
+4. **Eval driver / adapter** — turn questions + report into prompts, query models, score with
+   `fbsim_core.metrics`. New code that queries models goes in `packages/fbsim-llm`.
 5. **(Optional) conditional executor** — how an intervention is applied. FreeCiv forks
    a savegame; pandemic re-runs the sim with a vaccine. Core keeps the generic
    control-vs-intervention structure; the executor is world-specific.
@@ -83,8 +83,8 @@ cd packages/fbsim-core && uv run --project .. python -m pytest tests
 # FreeCiv world tests
 uv run pytest -q worlds/freeciv/tests
 
-# Pandemic world: scaled conditional/unconditional benchmark + chart (cached)
-uv run python -m pandemic_world.scale_eval --eval
+# Pandemic world tests
+uv run pytest -q worlds/pandemic/tests
 ```
 
 ## Offline cached-forecast interfaces
